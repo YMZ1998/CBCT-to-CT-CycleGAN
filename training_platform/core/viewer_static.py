@@ -7,6 +7,7 @@ from pathlib import Path
 
 DEFAULT_URL_PREFIX = "/app/static/viewer_payloads"
 DEFAULT_KEEP = 3
+PAYLOAD_SCHEMA_VERSION = 2
 
 
 def viewer_payload_signature(cbct_stamp, ct_stamp, render_version, shape):
@@ -40,6 +41,34 @@ def cleanup_viewer_payloads(payload_root, active_signature, keep=DEFAULT_KEEP):
             shutil.rmtree(payload_dir, ignore_errors=True)
 
 
+def _payload_cache_is_valid(meta_path, cbct_path, ct_path, signature, shape, url_prefix):
+    if not meta_path.exists() or not cbct_path.exists() or not ct_path.exists():
+        return False
+    try:
+        metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+
+    voxels = int(shape["width"] * shape["height"] * shape["slices"])
+    expected_bytes = voxels * 2
+    prefix = str(url_prefix).rstrip("/")
+    binary = metadata.get("binary") or {}
+    try:
+        return (
+            metadata.get("schemaVersion") == PAYLOAD_SCHEMA_VERSION
+            and metadata.get("cbctUrl") == f"{prefix}/{signature}/cbct.i16"
+            and metadata.get("ctUrl") == f"{prefix}/{signature}/ct.i16"
+            and binary.get("dtype") == "int16-le"
+            and int(binary.get("voxels", -1)) == voxels
+            and int(binary.get("cbctBytes", -1)) == expected_bytes
+            and int(binary.get("ctBytes", -1)) == expected_bytes
+            and cbct_path.stat().st_size == expected_bytes
+            and ct_path.stat().st_size == expected_bytes
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_version, url_prefix=DEFAULT_URL_PREFIX, keep=DEFAULT_KEEP):
     payload_root = Path(payload_root)
     signature = viewer_payload_signature(cbct_stamp, ct_stamp, render_version, payload["shape"])
@@ -48,7 +77,7 @@ def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_ver
     cbct_path = payload_dir / "cbct.i16"
     ct_path = payload_dir / "ct.i16"
 
-    if not meta_path.exists() or not cbct_path.exists() or not ct_path.exists():
+    if not _payload_cache_is_valid(meta_path, cbct_path, ct_path, signature, payload["shape"], url_prefix):
         payload_root.mkdir(parents=True, exist_ok=True)
         tmp_dir = payload_root / f".{signature}.tmp"
         if tmp_dir.exists():
@@ -60,6 +89,7 @@ def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_ver
         metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
         voxels = int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"])
         prefix = str(url_prefix).rstrip("/")
+        metadata["schemaVersion"] = PAYLOAD_SCHEMA_VERSION
         metadata["cbctUrl"] = f"{prefix}/{signature}/cbct.i16"
         metadata["ctUrl"] = f"{prefix}/{signature}/ct.i16"
         metadata["binary"] = {

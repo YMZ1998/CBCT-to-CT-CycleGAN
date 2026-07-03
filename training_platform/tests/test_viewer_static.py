@@ -36,6 +36,7 @@ class ViewerStaticPayloadTests(unittest.TestCase):
             meta = json.loads((payload_dir / "meta.json").read_text(encoding="utf-8"))
 
             self.assertEqual(url, f"/static-test/{payload_dir.name}/meta.json")
+            self.assertEqual(meta["schemaVersion"], 2)
             self.assertNotIn("cbct", meta)
             self.assertNotIn("ct", meta)
             self.assertEqual(meta["binary"]["dtype"], "int16-le")
@@ -44,6 +45,21 @@ class ViewerStaticPayloadTests(unittest.TestCase):
             self.assertEqual(meta["binary"]["ctBytes"], 8)
             np.testing.assert_array_equal(np.frombuffer((payload_dir / "cbct.i16").read_bytes(), dtype="<i2"), [1, 2, 3, 4])
             np.testing.assert_array_equal(np.frombuffer((payload_dir / "ct.i16").read_bytes(), dtype="<i2"), [5, 6, 7, 8])
+
+    def test_write_payload_rewrites_invalid_existing_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            url = write_viewer_payload(_payload(), 11, 22, root, render_version=8, url_prefix="/static-test")
+            payload_dir = root / url.split("/")[-2]
+            (payload_dir / "meta.json").write_text("{}", encoding="utf-8")
+            (payload_dir / "cbct.i16").write_bytes(b"bad")
+
+            write_viewer_payload(_payload(), 11, 22, root, render_version=8, url_prefix="/static-test")
+            meta = json.loads((payload_dir / "meta.json").read_text(encoding="utf-8"))
+
+            self.assertEqual(meta["schemaVersion"], 2)
+            self.assertEqual((payload_dir / "cbct.i16").stat().st_size, 8)
+            np.testing.assert_array_equal(np.frombuffer((payload_dir / "cbct.i16").read_bytes(), dtype="<i2"), [1, 2, 3, 4])
 
     def test_cleanup_removes_legacy_tmp_and_stale_payloads(self):
         with tempfile.TemporaryDirectory() as tmp:
