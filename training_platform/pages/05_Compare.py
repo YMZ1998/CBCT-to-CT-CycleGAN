@@ -410,6 +410,7 @@ def _viewer_component(payload_url, initial_index):
           mode: "triple",
           tool: "pan",
           activePanel: 0,
+          cursorPoint: null,
           dragging: null,
           measurements: [],
           draft: null,
@@ -527,6 +528,31 @@ def _viewer_component(payload_url, initial_index):
           ctx.fillText("低", x - 2, y + h + 18);
         }
 
+        function drawCrosshair(ctx, panel, box) {
+          const point = state.cursorPoint;
+          if (!point || !box) return;
+          const x = box.x + (point.x + 0.5) / width * box.w;
+          const y = box.y + (point.y + 0.5) / height * box.h;
+          if (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h) return;
+
+          ctx.save();
+          ctx.strokeStyle = panel === state.activePanel ? "rgba(56,189,248,0.92)" : "rgba(226,245,255,0.72)";
+          ctx.lineWidth = panel === state.activePanel ? 1.5 : 1;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(box.x, y);
+          ctx.lineTo(box.x + box.w, y);
+          ctx.moveTo(x, box.y);
+          ctx.lineTo(x, box.y + box.h);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "rgba(56,189,248,0.95)";
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         function drawMeasurement(ctx, panel, measure, draft = false) {
           if (!measure || measure.slice !== state.slice) return;
           const box = drawBoxes[panel];
@@ -574,6 +600,7 @@ def _viewer_component(payload_url, initial_index):
 
           drawOrientation(ctx, canvas, drawBoxes[panel]);
           if (kind === "heat") drawHeatLegend(ctx, canvas);
+          drawCrosshair(ctx, panel, drawBoxes[panel]);
           state.measurements.forEach((measure) => drawMeasurement(ctx, panel, measure, false));
           if (state.draft) drawMeasurement(ctx, panel, state.draft, true);
         }
@@ -707,8 +734,16 @@ def _viewer_component(payload_url, initial_index):
 
         function updateCursor(point) {
           if (!point) {
+            const hadCursor = state.cursorPoint !== null;
+            state.cursorPoint = null;
             document.getElementById("cursorStatus").textContent = "-";
+            if (hadCursor) renderAll();
             return;
+          }
+          const samePoint = state.cursorPoint && state.cursorPoint.x === point.x && state.cursorPoint.y === point.y;
+          if (!samePoint) {
+            state.cursorPoint = point;
+            renderAll();
           }
           const cbctHu = valueAt(cbct, point.x, point.y);
           const ctHu = valueAt(ct, point.x, point.y);
@@ -839,6 +874,7 @@ def _viewer_component(payload_url, initial_index):
               renderAll();
             }
           });
+          canvas.addEventListener("pointerleave", () => updateCursor(null));
           canvas.addEventListener("pointerup", () => {
             if (state.draft) finalizeMeasure(state.draft);
             state.dragging = null;

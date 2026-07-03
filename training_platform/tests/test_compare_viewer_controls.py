@@ -20,6 +20,18 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_exposes_synced_crosshair_overlay(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "cursorPoint: null",
+            "function drawCrosshair",
+            "state.cursorPoint = point",
+            "drawCrosshair(ctx, panel, drawBoxes[panel])",
+            'canvas.addEventListener("pointerleave"',
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()
