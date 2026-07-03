@@ -16,7 +16,7 @@ from training_platform.core.viewer_payload import build_canvas_payload
 
 DEMO_CBCT_PATH = PROJECT_ROOT / "installer" / "result" / "origin_cbct.nii.gz"
 DEMO_CT_PATH = PROJECT_ROOT / "installer" / "result" / "predict.nii.gz"
-VIEWER_RENDER_VERSION = 7
+VIEWER_RENDER_VERSION = 8
 DEFAULT_WINDOW_MIN = -1350.0
 DEFAULT_WINDOW_MAX = 150.0
 STATIC_ROOT = PROJECT_ROOT / "training_platform" / "static"
@@ -74,11 +74,19 @@ def _payload_static_url(payload, cbct_stamp, ct_stamp):
         cbct_tmp = tmp_dir / "cbct.i16"
         ct_tmp = tmp_dir / "ct.i16"
         meta_tmp = tmp_dir / "meta.json"
-        cbct_tmp.write_bytes(base64.b64decode(payload["cbct"]))
-        ct_tmp.write_bytes(base64.b64decode(payload["ct"]))
+        cbct_bytes = base64.b64decode(payload["cbct"])
+        ct_bytes = base64.b64decode(payload["ct"])
+        cbct_tmp.write_bytes(cbct_bytes)
+        ct_tmp.write_bytes(ct_bytes)
         metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
         metadata["cbctUrl"] = f"/app/static/viewer_payloads/{signature}/cbct.i16"
         metadata["ctUrl"] = f"/app/static/viewer_payloads/{signature}/ct.i16"
+        metadata["binary"] = {
+            "dtype": "int16-le",
+            "voxels": int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"]),
+            "cbctBytes": len(cbct_bytes),
+            "ctBytes": len(ct_bytes),
+        }
         meta_tmp.write_text(json.dumps(metadata, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
         if payload_dir.exists():
@@ -378,8 +386,22 @@ def _viewer_component(payload_url, initial_index):
             cbctResponse.arrayBuffer(),
             ctResponse.arrayBuffer(),
           ]);
+          const expectedVoxels = payload.binary?.voxels || (payload.shape.width * payload.shape.height * payload.shape.slices);
+          const expectedBytes = expectedVoxels * 2;
+          if (cbctBuffer.byteLength !== expectedBytes || ctBuffer.byteLength !== expectedBytes) {
+            throw new Error(`Payload size mismatch: expected ${expectedBytes} bytes, got ${cbctBuffer.byteLength}/${ctBuffer.byteLength}`);
+          }
+          if (payload.binary?.cbctBytes && payload.binary.cbctBytes !== cbctBuffer.byteLength) {
+            throw new Error(`CBCT byte length mismatch: ${payload.binary.cbctBytes} != ${cbctBuffer.byteLength}`);
+          }
+          if (payload.binary?.ctBytes && payload.binary.ctBytes !== ctBuffer.byteLength) {
+            throw new Error(`CT byte length mismatch: ${payload.binary.ctBytes} != ${ctBuffer.byteLength}`);
+          }
           cbct = new Int16Array(cbctBuffer);
           ct = new Int16Array(ctBuffer);
+          if (cbct.length !== expectedVoxels || ct.length !== expectedVoxels) {
+            throw new Error(`Voxel count mismatch: expected ${expectedVoxels}, got ${cbct.length}/${ct.length}`);
+          }
           document.getElementById("loading").remove();
         } catch (error) {
           const loading = document.getElementById("loading");
