@@ -120,6 +120,26 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_exposes_orientation_controls(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            'id="flipH"',
+            'id="flipV"',
+            'id="rotateView"',
+            "flipH: false",
+            "flipV: false",
+            "rotation: 0",
+            "function applyOrientationTransform",
+            "state.flipH = !state.flipH",
+            "state.flipV = !state.flipV",
+            "state.rotation = (state.rotation + 90) % 360",
+            'event.key.toLowerCase() === "h"',
+            'event.key.toLowerCase() === "v"',
+            'event.key.toLowerCase() === "o"',
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -300,6 +300,9 @@ def _viewer_component(payload_url, initial_index):
           <button id="actualSize" type="button">1:1</button>
           <button id="fit" type="button">适配</button>
           <button id="resetViewer" type="button">复位</button>
+          <button id="flipH" type="button">左右</button>
+          <button id="flipV" type="button">上下</button>
+          <button id="rotateView" type="button">旋转</button>
           <button id="sync" class="active" type="button">同步</button>
           <select id="viewMode">
             <option value="triple">三联</option>
@@ -408,6 +411,9 @@ def _viewer_component(payload_url, initial_index):
           heatMax: payload.heatMaxHu,
           alpha: 0.5,
           invert: false,
+          flipH: false,
+          flipV: false,
+          rotation: 0,
           sync: true,
           mode: "triple",
           tool: "pan",
@@ -510,6 +516,42 @@ def _viewer_component(payload_url, initial_index):
           }
         }
 
+        function normalizedRotation() {
+          return ((state.rotation % 360) + 360) % 360;
+        }
+
+        function applyOrientationToUnit(u, v) {
+          if (state.flipH) u = 1 - u;
+          if (state.flipV) v = 1 - v;
+          const rotation = normalizedRotation();
+          if (rotation === 90) return { u: 1 - v, v: u };
+          if (rotation === 180) return { u: 1 - u, v: 1 - v };
+          if (rotation === 270) return { u: v, v: 1 - u };
+          return { u, v };
+        }
+
+        function removeOrientationFromUnit(u, v) {
+          const rotation = normalizedRotation();
+          if (rotation === 90) {
+            [u, v] = [v, 1 - u];
+          } else if (rotation === 180) {
+            [u, v] = [1 - u, 1 - v];
+          } else if (rotation === 270) {
+            [u, v] = [1 - v, u];
+          }
+          if (state.flipV) v = 1 - v;
+          if (state.flipH) u = 1 - u;
+          return { u, v };
+        }
+
+        function pointToCanvas(point, box) {
+          const mapped = applyOrientationToUnit((point.x + 0.5) / width, (point.y + 0.5) / height);
+          return {
+            x: box.x + mapped.u * box.w,
+            y: box.y + mapped.v * box.h,
+          };
+        }
+
         function imagePoint(panel, event) {
           const canvas = canvases[panel];
           const rect = canvas.getBoundingClientRect();
@@ -517,20 +559,37 @@ def _viewer_component(payload_url, initial_index):
           const x = (event.clientX - rect.left) * ratio;
           const y = (event.clientY - rect.top) * ratio;
           const box = drawBoxes[panel];
-          const px = Math.floor((x - box.x) / box.w * width);
-          const py = Math.floor((y - box.y) / box.h * height);
+          const orientedU = (x - box.x) / box.w;
+          const orientedV = (y - box.y) / box.h;
+          if (orientedU < 0 || orientedV < 0 || orientedU > 1 || orientedV > 1) return null;
+          const source = removeOrientationFromUnit(orientedU, orientedV);
+          const px = Math.floor(clamp(source.u, 0, 0.999999) * width);
+          const py = Math.floor(clamp(source.v, 0, 0.999999) * height);
           if (px < 0 || py < 0 || px >= width || py >= height) return null;
           return { x: px, y: py, canvasX: x, canvasY: y };
         }
 
+        function applyOrientationTransform(ctx, box) {
+          ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
+          ctx.rotate(normalizedRotation() * Math.PI / 180);
+          ctx.scale(state.flipH ? -1 : 1, state.flipV ? -1 : 1);
+          ctx.translate(-box.w / 2, -box.h / 2);
+        }
+
         function drawOrientation(ctx, canvas, box) {
+          const anchors = {
+            A: pointToCanvas({ x: (width - 1) / 2, y: 0 }, box),
+            P: pointToCanvas({ x: (width - 1) / 2, y: height - 1 }, box),
+            R: pointToCanvas({ x: 0, y: (height - 1) / 2 }, box),
+            L: pointToCanvas({ x: width - 1, y: (height - 1) / 2 }, box),
+          };
           ctx.save();
           ctx.fillStyle = "rgba(240,247,255,0.92)";
           ctx.font = "bold 15px Segoe UI, Arial";
-          ctx.fillText("A", box.x + box.w / 2 - 5, box.y + 18);
-          ctx.fillText("P", box.x + box.w / 2 - 5, box.y + box.h - 8);
-          ctx.fillText("R", box.x + 10, box.y + box.h / 2);
-          ctx.fillText("L", box.x + box.w - 18, box.y + box.h / 2);
+          ctx.fillText("A", clamp(anchors.A.x - 5, box.x + 8, box.x + box.w - 18), clamp(anchors.A.y + 16, box.y + 18, box.y + box.h - 8));
+          ctx.fillText("P", clamp(anchors.P.x - 5, box.x + 8, box.x + box.w - 18), clamp(anchors.P.y - 8, box.y + 18, box.y + box.h - 8));
+          ctx.fillText("R", clamp(anchors.R.x + 8, box.x + 10, box.x + box.w - 18), clamp(anchors.R.y, box.y + 18, box.y + box.h - 8));
+          ctx.fillText("L", clamp(anchors.L.x - 16, box.x + 10, box.x + box.w - 18), clamp(anchors.L.y, box.y + 18, box.y + box.h - 8));
           ctx.restore();
         }
 
@@ -560,8 +619,9 @@ def _viewer_component(payload_url, initial_index):
         function drawCrosshair(ctx, panel, box) {
           const point = state.cursorPoint;
           if (!point || !box) return;
-          const x = box.x + (point.x + 0.5) / width * box.w;
-          const y = box.y + (point.y + 0.5) / height * box.h;
+          const mapped = pointToCanvas(point, box);
+          const x = mapped.x;
+          const y = mapped.y;
           if (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h) return;
 
           ctx.save();
@@ -625,8 +685,8 @@ def _viewer_component(payload_url, initial_index):
         function drawMeasurement(ctx, panel, measure, draft = false) {
           if (!measure || measure.slice !== state.slice) return;
           const box = drawBoxes[panel];
-          const sx = (pt) => box.x + (pt.x + 0.5) / width * box.w;
-          const sy = (pt) => box.y + (pt.y + 0.5) / height * box.h;
+          const sx = (pt) => pointToCanvas(pt, box).x;
+          const sy = (pt) => pointToCanvas(pt, box).y;
           let labelX = sx(measure.end);
           let labelY = sy(measure.end);
           ctx.save();
@@ -673,7 +733,10 @@ def _viewer_component(payload_url, initial_index):
           const y = (canvas.height - drawH) / 2 + view.offsetY;
           drawBoxes[panel] = { x, y, w: drawW, h: drawH };
           ctx.imageSmoothingEnabled = view.scale < 2.2;
-          ctx.drawImage(offscreen[panel], x, y, drawW, drawH);
+          ctx.save();
+          applyOrientationTransform(ctx, drawBoxes[panel]);
+          ctx.drawImage(offscreen[panel], 0, 0, drawW, drawH);
+          ctx.restore();
 
           drawOrientation(ctx, canvas, drawBoxes[panel]);
           if (kind === "heat") drawHeatLegend(ctx, canvas);
@@ -702,6 +765,10 @@ def _viewer_component(payload_url, initial_index):
           document.getElementById("alphaRange").value = state.alpha;
           document.getElementById("sync").classList.toggle("active", state.sync);
           document.getElementById("invert").classList.toggle("active", state.invert);
+          document.getElementById("flipH").classList.toggle("active", state.flipH);
+          document.getElementById("flipV").classList.toggle("active", state.flipV);
+          document.getElementById("rotateView").classList.toggle("active", state.rotation !== 0);
+          document.getElementById("rotateView").textContent = state.rotation ? `旋转${state.rotation}°` : "旋转";
           document.getElementById("viewMode").value = state.mode;
           document.querySelectorAll(".preset").forEach((item) => {
             item.classList.toggle("active", Number(item.dataset.wl) === state.wl && Number(item.dataset.ww) === state.ww);
@@ -785,6 +852,9 @@ def _viewer_component(payload_url, initial_index):
           state.heatMax = payload.heatMaxHu;
           state.alpha = 0.5;
           state.invert = false;
+          state.flipH = false;
+          state.flipV = false;
+          state.rotation = 0;
           state.sync = true;
           state.mode = "triple";
           state.activePanel = 0;
@@ -958,6 +1028,9 @@ def _viewer_component(payload_url, initial_index):
         document.getElementById("heatInput").addEventListener("change", (event) => { state.heatMax = Math.max(1, Number(event.target.value)); renderAll(); });
         document.getElementById("alphaRange").addEventListener("input", (event) => { state.alpha = Number(event.target.value); renderAll(); });
         document.getElementById("invert").addEventListener("click", () => { state.invert = !state.invert; renderAll(); });
+        document.getElementById("flipH").addEventListener("click", () => { state.flipH = !state.flipH; renderAll(); });
+        document.getElementById("flipV").addEventListener("click", () => { state.flipV = !state.flipV; renderAll(); });
+        document.getElementById("rotateView").addEventListener("click", () => { state.rotation = (state.rotation + 90) % 360; renderAll(); });
         document.getElementById("sync").addEventListener("click", () => { state.sync = !state.sync; renderAll(); });
         document.getElementById("viewMode").addEventListener("change", (event) => { state.mode = event.target.value; renderAll(); });
         document.getElementById("zoomIn").addEventListener("click", () => zoom(state.activePanel, 1.2));
@@ -1047,6 +1120,9 @@ def _viewer_component(payload_url, initial_index):
           if (event.key === "-") { event.preventDefault(); zoom(state.activePanel, 1 / 1.2); }
           if (event.key === "0") { event.preventDefault(); resetView(state.activePanel, false); }
           if (event.key.toLowerCase() === "d") { event.preventDefault(); resetViewerState(); }
+          if (event.key.toLowerCase() === "h") { event.preventDefault(); state.flipH = !state.flipH; renderAll(); }
+          if (event.key.toLowerCase() === "v") { event.preventDefault(); state.flipV = !state.flipV; renderAll(); }
+          if (event.key.toLowerCase() === "o") { event.preventDefault(); state.rotation = (state.rotation + 90) % 360; renderAll(); }
           if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); undoMeasurement(); }
           if (event.key.toLowerCase() === "w") { event.preventDefault(); setTool("window"); }
           if (event.key.toLowerCase() === "p") { event.preventDefault(); setTool("pan"); }
