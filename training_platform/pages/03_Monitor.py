@@ -4,7 +4,7 @@ import streamlit as st
 from training_platform.core import jobs
 from training_platform.core.log_parser import parse_training_log
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, section_header, status_badge
+from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, page_header, render_shell, run_row, section_header, status_badge
 
 
 configure_page("Monitor")
@@ -36,12 +36,26 @@ for job in sorted(state["jobs"].values(), key=lambda item: item.get("created_at"
         "id": job["id"],
         "kind": job.get("kind"),
         "status": job.get("status"),
-        "pid": job.get("pid"),
-        "child_pid": job.get("child_pid"),
-        "returncode": job.get("returncode"),
         "created": job.get("created_at"),
         "finished": job.get("finished_at"),
     })
+
+kind_labels = {
+    "train": "训练任务",
+    "preprocess": "数据处理",
+    "onnx": "模型导出",
+}
+task_titles = {
+    "train": "模型训练",
+    "preprocess": "数据准备",
+    "onnx": "模型导出",
+}
+
+
+def task_label(job):
+    title = task_titles.get(job.get("kind"), "平台任务")
+    created = job.get("created_at") or "-"
+    return f"{title} · {created}"
 
 active_count = sum(1 for row in job_rows if row["status"] in {"starting", "running", "stopping"})
 metric_cards([
@@ -53,19 +67,42 @@ metric_cards([
 
 section_header("任务列表", "选择一个任务查看运行状态和训练指标。")
 if job_rows:
-    st.dataframe(pd.DataFrame(job_rows), width="stretch", hide_index=True)
+    for row in job_rows:
+        kind = kind_labels.get(row.get("kind"), "平台任务")
+        created = row.get("created") or "-"
+        finished = row.get("finished") or "进行中"
+        run_row(
+            task_titles.get(row.get("kind"), "平台任务"),
+            f"任务类型 {kind} · 创建时间 {created} · 结束时间 {finished}",
+            status=row.get("status"),
+        )
 else:
     callout("暂无已启动任务。")
     st.stop()
 
-selected_job_id = st.selectbox("查看任务", [row["id"] for row in job_rows])
+selected_job_id = st.selectbox(
+    "查看任务",
+    [row["id"] for row in job_rows],
+    format_func=lambda job_id: task_label(state["jobs"][job_id]),
+)
 selected_job = state["jobs"][selected_job_id]
 
-cols = st.columns(4)
+cols = st.columns([1, 3])
 cols[0].markdown(f"状态<br>{status_badge(selected_job.get('status'))}", unsafe_allow_html=True)
-cols[1].metric("PID", selected_job.get("pid") or "-")
-cols[2].metric("Child PID", selected_job.get("child_pid") or "-")
-cols[3].metric("Return code", selected_job.get("returncode") if selected_job.get("returncode") is not None else "-")
+with cols[1]:
+    detail_grid([
+        ("任务类型", kind_labels.get(selected_job.get("kind"), "平台任务")),
+        ("创建时间", selected_job.get("created_at") or "-"),
+        ("结束时间", selected_job.get("finished_at") or "进行中"),
+    ])
+
+with st.expander("运行诊断"):
+    detail_grid([
+        ("任务 ID", selected_job.get("id") or selected_job_id),
+        ("PID", selected_job.get("pid") or "-"),
+        ("Child PID", selected_job.get("child_pid") or "-"),
+        ("Return code", selected_job.get("returncode") if selected_job.get("returncode") is not None else "-"),
+    ])
 
 if selected_job.get("status") in {"starting", "running", "stopping"}:
     if st.button("停止当前任务", type="primary"):
