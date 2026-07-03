@@ -8,10 +8,11 @@ from training_platform.core.commands import build_prepare_command, quote_command
 from training_platform.core.datasets import make_qc_preview, scan_datasets
 from training_platform.core.paths import WORKSPACE_RUNS, display_path, ensure_workspace
 from training_platform.core.schemas import make_id, slugify
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, section_header
+from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, section_header
 
 
 configure_page("Datasets")
+render_shell("Datasets")
 ensure_workspace()
 jobs.refresh_jobs()
 

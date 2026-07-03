@@ -9,10 +9,11 @@ from training_platform.core.datasets import scan_datasets
 from training_platform.core.onnx_export import build_export_job
 from training_platform.core.preview import generate_run_preview
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, section_header
+from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, section_header
 
 
 configure_page("Artifacts")
+render_shell("Artifacts")
 jobs.refresh_jobs()
 datasets = scan_datasets(update_registry=True)
 state = load_state()

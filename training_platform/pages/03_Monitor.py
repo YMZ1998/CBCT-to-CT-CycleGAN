@@ -7,10 +7,11 @@ import streamlit as st
 from training_platform.core import jobs
 from training_platform.core.log_parser import parse_training_log
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, section_header, status_badge
+from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, section_header, status_badge
 
 
 configure_page("Monitor")
+render_shell("Monitor")
 jobs.refresh_jobs()
 state = load_state()
 

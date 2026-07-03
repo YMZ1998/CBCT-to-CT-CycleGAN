@@ -3,164 +3,290 @@ from html import escape
 import streamlit as st
 
 
+APP_VERSION = "1.0"
+
+NAV_ITEMS = [
+    ("Home", "/", "home"),
+    ("Datasets", "/Datasets", "database"),
+    ("Experiments", "/Experiments", "activity"),
+    ("Monitor", "/Monitor", "monitor"),
+    ("Artifacts", "/Artifacts", "archive"),
+    ("Compare", "/Compare", "layers"),
+]
+
+
+def _svg_icon(name, class_name="platform-nav-icon"):
+    icons = {
+        "home": '<path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h5v-6h4v6h5V9.5"></path>',
+        "database": '<ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path>',
+        "activity": '<path d="M4 13h4l2-6 4 12 2-6h4"></path>',
+        "monitor": '<rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 21h8"></path><path d="M12 16v5"></path>',
+        "archive": '<path d="M4 7h16"></path><path d="M5 7l1 14h12l1-14"></path><path d="M8 7V3h8v4"></path><path d="M10 12h4"></path>',
+        "layers": '<path d="M12 3 4 7l8 4 8-4-8-4Z"></path><path d="m4 12 8 4 8-4"></path><path d="m4 17 8 4 8-4"></path>',
+        "bell": '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path>',
+        "help": '<circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.8 2.8 0 0 1 5.2 1.4c0 2-2.7 2.2-2.7 4"></path><path d="M12 18h.01"></path>',
+        "user": '<circle cx="12" cy="7.5" r="3.5"></circle><path d="M5 21a7 7 0 0 1 14 0"></path>',
+        "check": '<circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.6 2.6L16.5 9"></path>',
+    }
+    body = icons.get(name, icons["home"])
+    return f'<svg class="{class_name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
+
+
 def configure_page(title):
-    st.set_page_config(page_title=f"CBCT2CT Platform | {title}", layout="wide", initial_sidebar_state="auto")
+    st.set_page_config(page_title=f"RT-AI Platform | {title}", layout="wide", initial_sidebar_state="expanded")
     st.markdown(
         """
         <style>
         :root {
-            --platform-bg: #f4f7fb;
+            --platform-bg: #eef4fa;
+            --platform-main: #f7fbff;
             --platform-surface: #ffffff;
-            --platform-surface-2: #f8fafc;
-            --platform-ink: #101828;
-            --platform-muted: #667085;
-            --platform-faint: #98a2b3;
-            --platform-border: #d7dee9;
-            --platform-border-soft: #e8edf5;
-            --platform-accent: #2563eb;
+            --platform-surface-2: #f8fbff;
+            --platform-top: #07192d;
+            --platform-ink: #122036;
+            --platform-muted: #667589;
+            --platform-faint: #92a0b1;
+            --platform-border: #d7e2ee;
+            --platform-border-soft: #e3edf7;
+            --platform-accent: #075aaa;
+            --platform-accent-soft: #dfefff;
             --platform-accent-2: #0f9f95;
-            --platform-danger: #c4320a;
+            --platform-danger: #b42318;
             --platform-warning: #b54708;
-            --platform-success: #027a48;
-            --platform-shadow: 0 10px 28px rgba(16, 24, 40, 0.06);
+            --platform-success: #17864b;
+            --platform-shadow: 0 18px 40px rgba(27, 52, 82, 0.10);
         }
-        html, body, [data-testid="stAppViewContainer"] {
-            background: var(--platform-bg);
-            color: var(--platform-ink);
+        html,
+        body,
+        [data-testid="stAppViewContainer"] {
+            background: var(--platform-bg) !important;
+            color: var(--platform-ink) !important;
             font-size: 17px;
         }
         .block-container {
-            padding-top: 1.75rem;
-            padding-bottom: 4rem;
-            padding-left: 2.25rem;
-            padding-right: 2.25rem;
-            max-width: 1720px;
+            max-width: none;
+            width: 100%;
+            padding: 0.65rem 0.75rem 2rem 0.75rem;
+        }
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stDecoration"],
+        [data-testid="stStatusWidget"],
+        #MainMenu,
+        footer {
+            display: none !important;
         }
         [data-testid="stSidebar"] {
-            background: #0f172a;
-            border-right: 1px solid rgba(255,255,255,0.08);
+            background: #fbfdff !important;
+            border-right: 1px solid var(--platform-border) !important;
+            box-shadow: 12px 0 34px rgba(25, 50, 82, 0.08);
+        }
+        [data-testid="stSidebarHeader"],
+        [data-testid="stLogoSpacer"],
+        [data-testid="stSidebarNav"],
+        [data-testid="stSidebarCollapseButton"],
+        [data-testid="stExpandSidebarButton"] {
+            display: none !important;
         }
         [data-testid="stSidebar"] * {
-            color: #dbe4f0;
+            color: var(--platform-ink) !important;
         }
-        [data-testid="stSidebar"] a {
-            border-radius: 7px;
-            font-weight: 650;
-            font-size: 1rem;
-        }
-        [data-testid="stSidebar"] a:hover {
-            background: rgba(255,255,255,0.08);
-        }
-        h1, h2, h3 {
-            letter-spacing: 0;
-            color: var(--platform-ink);
+        h1, h2, h3, p, label, .stMarkdown {
+            color: var(--platform-ink) !important;
+            letter-spacing: 0 !important;
         }
         h1 {
-            font-size: 2.45rem !important;
+            font-size: 2rem !important;
             line-height: 1.15 !important;
-            font-weight: 780 !important;
+            font-weight: 820 !important;
             margin-bottom: 0.35rem !important;
         }
-        h2, h3 {
-            font-weight: 740 !important;
-        }
         h2 {
-            font-size: 1.75rem !important;
+            font-size: 1.5rem !important;
+            font-weight: 800 !important;
         }
         h3 {
-            font-size: 1.35rem !important;
+            font-size: 1.18rem !important;
+            font-weight: 800 !important;
         }
         p, label, .stMarkdown {
-            color: var(--platform-ink);
-            font-size: 1.02rem;
-        }
-        [data-testid="stCaptionContainer"] p {
-            color: var(--platform-muted);
             font-size: 1rem;
         }
-        div[data-testid="stMetric"] {
-            background: var(--platform-surface);
-            border: 1px solid var(--platform-border-soft);
-            border-radius: 8px;
-            padding: 20px 22px;
-            box-shadow: var(--platform-shadow);
+        [data-testid="stCaptionContainer"] p,
+        div[data-testid="stMarkdownContainer"] p {
+            color: var(--platform-muted) !important;
         }
-        div[data-testid="stMetricLabel"] p {
-            color: var(--platform-muted);
-            font-size: 0.92rem;
-            font-weight: 650;
+        .platform-sidebar-menu {
+            padding: 0 0.82rem;
+            margin-top: -26px;
         }
-        div[data-testid="stMetricValue"] {
-            color: var(--platform-ink);
+        .platform-brand {
+            margin: 0 -0.82rem 1.35rem -0.82rem;
+            height: 76px;
+            padding: 14px 18px;
+            background: var(--platform-top);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .platform-logo-mark {
+            width: 43px;
+            height: 43px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #2aa8ff 0%, #0d64d8 72%);
+            position: relative;
+            box-shadow: 0 8px 18px rgba(23, 111, 221, 0.32);
+            flex: 0 0 43px;
+        }
+        .platform-logo-mark:before,
+        .platform-logo-mark:after {
+            content: "";
+            position: absolute;
+            left: 8px;
+            right: 8px;
+            height: 3px;
+            background: rgba(2, 16, 32, 0.82);
+            transform: rotate(-34deg);
+            border-radius: 999px;
+        }
+        .platform-logo-mark:before {
+            top: 17px;
+        }
+        .platform-logo-mark:after {
+            top: 25px;
+        }
+        .platform-brand-name {
+            color: #ffffff !important;
+            font-size: 1.3rem;
+            line-height: 1;
+            font-weight: 820;
+        }
+        .platform-brand-sub {
+            color: #d8e7fb !important;
+            font-size: 0.7rem;
+            letter-spacing: .13em;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+        .platform-sidebar-title {
+            font-size: 0.8rem;
+            color: #7c8897 !important;
+            letter-spacing: .04em;
+            font-weight: 800;
+            margin: 0 0 0.9rem 0.25rem;
+        }
+        .platform-nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none !important;
+            color: #17273d !important;
+            font-size: 0.96rem;
             font-weight: 760;
-            font-size: 2rem;
-        }
-        .stButton > button, .stDownloadButton > button, div[data-testid="stFormSubmitButton"] button {
-            border-radius: 7px !important;
-            border: 1px solid var(--platform-border) !important;
-            font-weight: 700 !important;
-            min-height: 2.85rem;
-            font-size: 1.02rem !important;
-            padding-left: 1rem !important;
-            padding-right: 1rem !important;
-        }
-        .stButton > button[kind="primary"], div[data-testid="stFormSubmitButton"] button[kind="primary"] {
-            background: var(--platform-accent) !important;
-            border-color: var(--platform-accent) !important;
-        }
-        div[data-baseweb="input"] > div,
-        div[data-baseweb="select"] > div,
-        div[data-baseweb="textarea"] > div {
-            border-radius: 7px !important;
-            border-color: var(--platform-border) !important;
-            background: #ffffff !important;
-            min-height: 2.75rem;
-            font-size: 1.02rem;
-        }
-        div[data-testid="stDataFrame"] {
-            border: 1px solid var(--platform-border-soft);
+            padding: 0.72rem 0.82rem;
             border-radius: 8px;
-            overflow: hidden;
-            box-shadow: var(--platform-shadow);
+            margin-bottom: 0.48rem;
         }
-        div[data-testid="stCodeBlock"] {
-            border-radius: 8px;
-            border: 1px solid var(--platform-border-soft);
-            box-shadow: var(--platform-shadow);
+        .platform-nav-item.active,
+        .platform-nav-item:hover {
+            background: var(--platform-accent-soft);
+            color: var(--platform-accent) !important;
         }
-        .platform-panel {
-            background: var(--platform-surface);
-            border: 1px solid var(--platform-border-soft);
-            border-radius: 8px;
-            padding: 24px;
-            margin: 10px 0 24px 0;
-            box-shadow: var(--platform-shadow);
+        .platform-nav-icon {
+            width: 22px;
+            height: 22px;
+            color: currentColor;
+            flex: 0 0 22px;
         }
-        .platform-subtle {
+        .platform-sidebar-foot {
+            border-top: 1px solid var(--platform-border);
+            margin-top: 1.25rem;
+            padding-top: 1rem;
             color: var(--platform-muted);
-            font-size: 1rem;
+            font-size: 0.82rem;
+            line-height: 1.5;
+        }
+        div[data-testid="stElementContainer"]:has(.platform-topbar) {
+            margin-top: -34px !important;
+        }
+        .platform-topbar {
+            height: 60px;
+            background: var(--platform-top);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            margin: -0.65rem -0.75rem 0.82rem -0.75rem;
+            box-shadow: 0 12px 26px rgba(3, 18, 35, 0.18);
+        }
+        .platform-product {
+            color: #ffffff !important;
+            font-size: 1.25rem;
+            line-height: 1;
+            font-weight: 780;
+        }
+        .platform-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            color: #ffffff;
+            font-size: 0.9rem;
+            font-weight: 760;
+        }
+        .platform-version {
+            color: #e8f2ff;
+            background: rgba(73, 126, 190, 0.28);
+            border: 1px solid rgba(142, 182, 226, 0.18);
+            border-radius: 6px;
+            padding: 0.42rem 0.86rem;
+            font-size: 0.9rem;
+            font-weight: 760;
+        }
+        .platform-top-icon {
+            color: #f1f7ff;
+            width: 22px;
+            height: 22px;
+            flex: 0 0 22px;
+        }
+        .platform-user {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .platform-user-dot {
+            width: 30px;
+            height: 30px;
+            border-radius: 999px;
+            background: #f6f9ff;
+            color: var(--platform-accent);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .platform-user-svg {
+            width: 18px;
+            height: 18px;
         }
         .platform-header {
-            border: 1px solid var(--platform-border-soft);
-            background:
-                linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(15, 159, 149, 0.06)),
-                var(--platform-surface);
+            border: 1px solid var(--platform-border);
+            background: var(--platform-surface);
             border-radius: 8px;
-            padding: 30px 34px;
-            margin: 2px 0 24px 0;
+            padding: 22px 28px;
+            margin: 0 0 16px 0;
             box-shadow: var(--platform-shadow);
         }
         .platform-header-title {
-            font-size: 2.55rem;
-            line-height: 1.12;
-            font-weight: 780;
-            margin: 0 0 10px 0;
+            font-size: 1.85rem;
+            line-height: 1.15;
+            font-weight: 840;
+            margin: 0 0 8px 0;
             color: var(--platform-ink);
         }
         .platform-header-caption {
-            max-width: 1100px;
-            font-size: 1.12rem;
-            line-height: 1.58;
+            max-width: 1120px;
+            font-size: 1rem;
+            line-height: 1.55;
             color: var(--platform-muted);
         }
         .platform-section {
@@ -168,32 +294,44 @@ def configure_page(title):
             justify-content: space-between;
             align-items: flex-end;
             gap: 20px;
-            margin: 30px 0 14px 0;
+            margin: 24px 0 12px 0;
         }
         .platform-section h3 {
             margin: 0;
-            font-size: 1.35rem;
+            font-size: 1.18rem !important;
         }
         .platform-section p {
-            margin: 6px 0 0 0;
+            margin: 5px 0 0 0;
+            color: var(--platform-muted) !important;
+            font-size: 0.95rem;
+        }
+        .platform-panel {
+            background: var(--platform-surface);
+            border: 1px solid var(--platform-border);
+            border-radius: 8px;
+            padding: 18px 20px;
+            margin: 8px 0 18px 0;
+            box-shadow: var(--platform-shadow);
+        }
+        .platform-subtle {
             color: var(--platform-muted);
-            font-size: 1rem;
+            font-size: 0.96rem;
         }
         .platform-card-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 16px;
-            margin: 10px 0 24px 0;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 14px;
+            margin: 8px 0 18px 0;
         }
         .platform-kpi {
             position: relative;
             background: var(--platform-surface);
-            border: 1px solid var(--platform-border-soft);
+            border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 22px 22px 20px 22px;
+            padding: 18px 20px 17px 20px;
             box-shadow: var(--platform-shadow);
             overflow: hidden;
-            min-height: 118px;
+            min-height: 108px;
         }
         .platform-kpi:before {
             content: "";
@@ -206,22 +344,22 @@ def configure_page(title):
         }
         .platform-kpi-label {
             color: var(--platform-muted);
-            font-size: 0.86rem;
-            font-weight: 760;
+            font-size: 0.82rem;
+            font-weight: 780;
             text-transform: uppercase;
-            letter-spacing: .04em;
-            margin-bottom: 10px;
+            margin-bottom: 9px;
         }
         .platform-kpi-value {
             color: var(--platform-ink);
-            font-size: 2.18rem;
+            font-size: 1.82rem;
             line-height: 1.1;
-            font-weight: 800;
+            font-weight: 860;
+            overflow-wrap: anywhere;
         }
         .platform-kpi-help {
             color: var(--platform-muted);
-            font-size: 0.96rem;
-            margin-top: 10px;
+            font-size: 0.9rem;
+            margin-top: 8px;
         }
         .platform-status {
             display: inline-flex;
@@ -232,8 +370,8 @@ def configure_page(title):
             border: 1px solid color-mix(in srgb, var(--status-color) 35%, transparent);
             background: color-mix(in srgb, var(--status-color) 10%, white);
             color: var(--status-color);
-            font-size: 0.9rem;
-            font-weight: 760;
+            font-size: 0.88rem;
+            font-weight: 780;
         }
         .platform-status-dot {
             width: 8px;
@@ -243,14 +381,14 @@ def configure_page(title):
         }
         .platform-callout {
             background: var(--platform-surface-2);
-            border: 1px solid var(--platform-border-soft);
+            border: 1px solid var(--platform-border);
             border-left: 4px solid var(--platform-accent);
             border-radius: 8px;
-            padding: 17px 18px;
+            padding: 15px 16px;
             color: var(--platform-muted);
-            margin: 10px 0 18px 0;
-            font-size: 1rem;
-            line-height: 1.55;
+            margin: 8px 0 16px 0;
+            font-size: 0.96rem;
+            line-height: 1.5;
         }
         .platform-run-row {
             display: flex;
@@ -258,9 +396,9 @@ def configure_page(title):
             gap: 20px;
             align-items: center;
             background: var(--platform-surface);
-            border: 1px solid var(--platform-border-soft);
+            border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 18px 20px;
+            padding: 16px 18px;
             margin-bottom: 10px;
             box-shadow: var(--platform-shadow);
         }
@@ -268,61 +406,176 @@ def configure_page(title):
             min-width: 0;
         }
         .platform-run-title {
-            font-weight: 740;
+            font-weight: 780;
             color: var(--platform-ink);
-            font-size: 1.05rem;
+            font-size: 1rem;
         }
         .platform-run-meta {
             color: var(--platform-muted);
-            font-size: 0.96rem;
+            font-size: 0.9rem;
             overflow-wrap: anywhere;
             margin-top: 4px;
         }
+        div[data-testid="stMetric"] {
+            background: var(--platform-surface);
+            border: 1px solid var(--platform-border);
+            border-radius: 8px;
+            padding: 17px 18px;
+            box-shadow: var(--platform-shadow);
+        }
+        div[data-testid="stMetricLabel"] p {
+            color: var(--platform-muted) !important;
+            font-size: 0.86rem;
+            font-weight: 760;
+        }
+        div[data-testid="stMetricValue"] {
+            color: var(--platform-ink);
+            font-weight: 820;
+            font-size: 1.72rem;
+        }
+        .stButton > button,
+        .stDownloadButton > button,
+        div[data-testid="stFormSubmitButton"] button {
+            border-radius: 7px !important;
+            border: 1px solid var(--platform-border) !important;
+            background: #ffffff !important;
+            color: var(--platform-accent) !important;
+            font-weight: 760 !important;
+            min-height: 2.7rem;
+            font-size: 0.98rem !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+        }
+        .stButton > button[kind="primary"],
+        div[data-testid="stFormSubmitButton"] button[kind="primary"] {
+            background: var(--platform-accent) !important;
+            border-color: var(--platform-accent) !important;
+            color: #ffffff !important;
+        }
+        div[data-baseweb="input"] > div,
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="textarea"] > div {
+            border-radius: 7px !important;
+            border-color: var(--platform-border) !important;
+            background: #ffffff !important;
+            min-height: 2.6rem;
+            font-size: 0.98rem;
+        }
+        input, textarea, [data-baseweb="select"] span {
+            color: var(--platform-ink) !important;
+        }
+        div[data-testid="stDataFrame"] {
+            border: 1px solid var(--platform-border);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: var(--platform-shadow);
+        }
+        div[data-testid="stCodeBlock"] {
+            border-radius: 8px;
+            border: 1px solid var(--platform-border);
+            box-shadow: var(--platform-shadow);
+        }
+        .stTabs [data-baseweb="tab"] {
+            color: var(--platform-accent);
+            font-weight: 700;
+        }
+        .stExpander {
+            border-color: var(--platform-border) !important;
+            border-radius: 8px !important;
+            box-shadow: var(--platform-shadow);
+            background: #ffffff !important;
+        }
         code {
             white-space: pre-wrap !important;
-            font-size: 0.98rem !important;
+            font-size: 0.92rem !important;
         }
-        @media (min-width: 1400px) {
+        div[data-testid="stHorizontalBlock"] {
+            gap: 0.75rem !important;
+        }
+        @media (min-width: 1600px) {
             .block-container {
-                padding-left: 3rem;
-                padding-right: 3rem;
+                padding-left: 1rem;
+                padding-right: 1rem;
             }
         }
-        @media (max-width: 900px) {
-            html, body, [data-testid="stAppViewContainer"] {
-                font-size: 17px;
+        @media (max-width: 1100px) {
+            .platform-topbar {
+                padding: 0 16px;
             }
-            [data-testid="stSidebar"] {
-                width: 12.25rem !important;
-                min-width: 12.25rem !important;
-                max-width: 12.25rem !important;
+            .platform-product {
+                font-size: 1.05rem;
             }
-            [data-testid="stSidebarContent"] {
-                width: 12.25rem !important;
-            }
-            [data-testid="stSidebarHeader"],
-            [data-testid="stSidebarNav"],
-            [data-testid="stSidebarNavItems"],
-            [data-testid="stSidebarNavLinkContainer"],
-            [data-testid="stSidebarNavLink"],
-            [data-testid="stSidebarUserContent"] {
-                width: 9.75rem !important;
-            }
-            .block-container {
-                padding-left: 0.85rem;
-                padding-right: 0.85rem;
+            .platform-user span:not(.platform-user-dot) {
+                display: none;
             }
             .platform-header {
-                padding: 24px 22px;
+                padding: 18px;
             }
-            .platform-header-title {
-                font-size: 2.15rem;
+            .platform-card-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 760px) {
+            .block-container {
+                padding-left: 0.6rem;
+                padding-right: 0.6rem;
             }
             .platform-card-grid {
                 grid-template-columns: 1fr;
             }
+            .platform-run-row {
+                align-items: flex-start;
+                flex-direction: column;
+            }
         }
         </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_shell(active, product="RT-AI Image Engine", section="Training Platform"):
+    active = str(active)
+    nav_html = []
+    for label, href, icon in NAV_ITEMS:
+        active_class = " active" if label == active else ""
+        nav_html.append(
+            f'<a class="platform-nav-item{active_class}" href="{href}">{_svg_icon(icon)}<span>{escape(label)}</span></a>'
+        )
+    st.sidebar.markdown(
+        f"""
+        <div class="platform-sidebar-menu">
+            <div class="platform-brand">
+                <div class="platform-logo-mark"></div>
+                <div>
+                    <div class="platform-brand-name">RT-AI</div>
+                    <div class="platform-brand-sub">IMAGE ENGINE</div>
+                </div>
+            </div>
+            <div class="platform-sidebar-title">WORKSPACE</div>
+            {"".join(nav_html)}
+            <div class="platform-sidebar-foot">
+                MIR local runtime<br/>
+                Isolated training workspace
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"""
+        <div class="platform-topbar">
+            <div class="platform-product">{escape(product)}&nbsp;&nbsp;|&nbsp;&nbsp;{escape(section)}</div>
+            <div class="platform-top-actions">
+                <div class="platform-version">{APP_VERSION}</div>
+                {_svg_icon("bell", "platform-top-icon")}
+                {_svg_icon("help", "platform-top-icon")}
+                <div class="platform-user">
+                    <span class="platform-user-dot">{_svg_icon("user", "platform-user-svg")}</span>
+                    <span>Admin</span>
+                </div>
+            </div>
+        </div>
         """,
         unsafe_allow_html=True,
     )
@@ -354,7 +607,7 @@ def section_header(title, caption=None):
 def metric_cards(items):
     cards = []
     for item in items:
-        accent = escape(str(item.get("accent", "#2563eb")))
+        accent = escape(str(item.get("accent", "#075aaa")))
         label = escape(str(item["label"]))
         value = escape(str(item["value"]))
         help_text = escape(str(item.get("help", "")))
@@ -394,8 +647,8 @@ def run_row(title, meta, status=None):
 
 def status_badge(status):
     colors = {
-        "running": "#027a48",
-        "starting": "#175cd3",
+        "running": "#17864b",
+        "starting": "#075aaa",
         "completed": "#344054",
         "failed": "#b42318",
         "stopping": "#b54708",

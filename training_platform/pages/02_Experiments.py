@@ -8,10 +8,11 @@ from training_platform.core.datasets import scan_datasets
 from training_platform.core.paths import WORKSPACE_RUNS, ensure_workspace
 from training_platform.core.schemas import experiment_record, make_id, slugify
 from training_platform.core.store import load_state, upsert_experiment
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, run_row, section_header
+from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, run_row, section_header
 
 
 configure_page("Experiments")
+render_shell("Experiments")
 ensure_workspace()
 jobs.refresh_jobs()
 datasets = scan_datasets(update_registry=True)

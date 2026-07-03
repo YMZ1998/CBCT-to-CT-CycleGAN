@@ -7,10 +7,11 @@ from training_platform.core import jobs
 from training_platform.core.datasets import scan_datasets
 from training_platform.core.paths import WORKSPACE_ROOT, display_path, ensure_workspace
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, run_row, section_header
+from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, run_row, section_header
 
 
 configure_page("Home")
+render_shell("Home")
 ensure_workspace()
 jobs.refresh_jobs()
 datasets = scan_datasets(update_registry=True)
