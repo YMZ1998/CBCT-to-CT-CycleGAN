@@ -13,22 +13,25 @@ jobs.refresh_jobs()
 state = load_state()
 
 page_header(
-    "运行监控",
-    "集中查看任务状态、训练进度、GPU 信息和必要的运行日志。",
+    "运行监控"
 )
 
-section_header("系统状态", "刷新任务状态并查看本机 GPU 可用情况。")
-col1, col2 = st.columns([1, 4])
-if col1.button("刷新", width="stretch"):
+section_header("资源状态")
+if st.button("刷新", width="content"):
     jobs.refresh_jobs()
     st.rerun()
 
 gpu_rows = jobs.gpu_snapshot()
-with col2:
+gpu_available = len(gpu_rows)
+detail_grid([
+    ("计算资源", f"{gpu_available} 张 GPU" if gpu_available else "待检测"),
+    ("任务队列", len(state["jobs"])),
+])
+with st.expander("硬件诊断"):
     if gpu_rows:
         st.dataframe(pd.DataFrame(gpu_rows), width="stretch", hide_index=True)
     else:
-        callout("未读取到 nvidia-smi GPU 信息。")
+        callout("未读取到 GPU 信息。")
 
 job_rows = []
 for job in sorted(state["jobs"].values(), key=lambda item: item.get("created_at", ""), reverse=True):
@@ -65,7 +68,7 @@ metric_cards([
     {"label": "需关注", "value": sum(1 for row in job_rows if row["status"] in {"failed", "stopped"}), "help": "失败或停止", "accent": "#c4320a"},
 ])
 
-section_header("任务列表", "选择一个任务查看运行状态和训练指标。")
+section_header("任务列表")
 if job_rows:
     for row in job_rows:
         kind = kind_labels.get(row.get("kind"), "平台任务")
@@ -115,7 +118,7 @@ if selected_job.get("status") in {"starting", "running", "stopping"}:
 
 log_path = selected_job.get("log_path")
 if log_path:
-    section_header("训练指标", "从训练输出中解析出的进度和 loss。")
+    section_header("训练指标")
     latest, metrics = parse_training_log(log_path)
     if latest:
         st.json(latest)

@@ -19,6 +19,14 @@ class MonitorPageTests(unittest.TestCase):
         self.assertNotIn("st.dataframe(pd.DataFrame(job_rows)", source)
         self.assertNotIn('"child_pid": job.get("child_pid")', source)
 
+    def test_monitor_hides_gpu_table_behind_diagnostics(self):
+        source = MONITOR_PAGE.read_text(encoding="utf-8")
+
+        self.assertIn('section_header("资源状态")', source)
+        self.assertIn('st.expander("硬件诊断")', source)
+        self.assertIn("gpu_available", source)
+        self.assertNotIn('with col2:', source)
+
 
 if __name__ == "__main__":
     unittest.main()
