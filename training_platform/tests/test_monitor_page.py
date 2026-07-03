@@ -16,6 +16,10 @@ class MonitorPageTests(unittest.TestCase):
         self.assertIn('"onnx": "模型导出"', source)
         self.assertIn("task_label", source)
         self.assertIn("st.expander(\"运行诊断\")", source)
+        self.assertIn('f"{kind} · {created} · {finished}"', source)
+        self.assertNotIn("任务类型 {kind}", source)
+        self.assertNotIn("创建时间 {created}", source)
+        self.assertNotIn("结束时间 {finished}", source)
         self.assertNotIn("st.dataframe(pd.DataFrame(job_rows)", source)
         self.assertNotIn('"child_pid": job.get("child_pid")', source)
 

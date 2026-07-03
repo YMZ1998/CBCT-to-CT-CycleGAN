@@ -76,7 +76,7 @@ if job_rows:
         finished = row.get("finished") or "进行中"
         run_row(
             task_titles.get(row.get("kind"), "平台任务"),
-            f"任务类型 {kind} · 创建时间 {created} · 结束时间 {finished}",
+            f"{kind} · {created} · {finished}",
             status=row.get("status"),
         )
 else:
