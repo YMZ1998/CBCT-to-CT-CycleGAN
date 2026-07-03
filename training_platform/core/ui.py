@@ -594,7 +594,10 @@ def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
     for key, label, href, icon in NAV_ITEMS:
         active_class = " active" if active in {key, label} else ""
         nav_html.append(
-            f'<a class="platform-nav-item{active_class}" href="{href}">{_svg_icon(icon)}<span>{escape(label)}</span></a>'
+            (
+                f'<a class="platform-nav-item{active_class}" href="{href}" target="_self">'
+                f'{_svg_icon(icon)}<span>{escape(label)}</span></a>'
+            )
         )
     st.sidebar.markdown(
         f"""
