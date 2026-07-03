@@ -32,6 +32,21 @@ def _svg_icon(name, class_name="platform-nav-icon"):
     return f'<svg class="{class_name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
 
 
+def _nav_icon(key):
+    return {
+        "Home": "home",
+        "Datasets": "database",
+        "Experiments": "activity",
+        "Monitor": "monitor",
+        "Artifacts": "archive",
+        "Compare": "layers",
+    }.get(key, "home")
+
+
+def _nav_href(key):
+    return "/" if key == "Home" else f"/{key}"
+
+
 def configure_page(title):
     st.set_page_config(page_title=f"RT-AI Platform | {title}", layout="wide", initial_sidebar_state="expanded")
     st.markdown(
@@ -66,7 +81,7 @@ def configure_page(title):
         .block-container {
             max-width: none;
             width: 100%;
-            padding: 0.65rem 0.75rem 2rem 0.75rem;
+            padding: 0.45rem 0.58rem 1.15rem 0.58rem;
         }
         [data-testid="stHeader"],
         [data-testid="stToolbar"],
@@ -80,6 +95,10 @@ def configure_page(title):
             background: #fbfdff !important;
             border-right: 1px solid var(--platform-border) !important;
             box-shadow: 12px 0 34px rgba(25, 50, 82, 0.08);
+            width: 252px !important;
+            min-width: 252px !important;
+            max-width: 252px !important;
+            transform: none !important;
         }
         [data-testid="stSidebarHeader"],
         [data-testid="stLogoSpacer"],
@@ -118,12 +137,12 @@ def configure_page(title):
         }
         .platform-sidebar-menu {
             padding: 0 0.82rem;
-            margin-top: -26px;
+            margin-top: -30px;
         }
         .platform-brand {
-            margin: 0 -0.82rem 1.35rem -0.82rem;
-            height: 76px;
-            padding: 14px 18px;
+            margin: 0 -0.82rem 0.95rem -0.82rem;
+            height: 68px;
+            padding: 12px 18px;
             background: var(--platform-top);
             display: flex;
             align-items: center;
@@ -183,9 +202,9 @@ def configure_page(title):
             color: #17273d !important;
             font-size: 0.96rem;
             font-weight: 760;
-            padding: 0.72rem 0.82rem;
+            padding: 0.62rem 0.78rem;
             border-radius: 8px;
-            margin-bottom: 0.48rem;
+            margin-bottom: 0.34rem;
         }
         .platform-nav-item.active,
         .platform-nav-item:hover {
@@ -200,12 +219,12 @@ def configure_page(title):
         }
         [data-testid="stSidebar"] div[data-testid="stPageLink"] {
             padding: 0 0.82rem;
-            margin-bottom: 0.48rem;
+            margin-bottom: 0.34rem;
         }
         [data-testid="stSidebar"] div[data-testid="stPageLink"] a {
-            min-height: 45px;
+            min-height: 40px;
             border-radius: 8px;
-            padding: 0.72rem 0.82rem;
+            padding: 0.62rem 0.78rem;
             text-decoration: none !important;
             color: #17273d !important;
             font-size: 0.96rem;
@@ -225,14 +244,14 @@ def configure_page(title):
             margin-top: -34px !important;
         }
         .platform-topbar {
-            height: 60px;
+            height: 52px;
             background: var(--platform-top);
             color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 24px;
-            margin: -0.65rem -0.75rem 0.82rem -0.75rem;
+            padding: 0 20px;
+            margin: -0.45rem -0.58rem 0.58rem -0.58rem;
             box-shadow: 0 12px 26px rgba(3, 18, 35, 0.18);
         }
         .platform-product {
@@ -287,15 +306,15 @@ def configure_page(title):
             border: 1px solid var(--platform-border);
             background: var(--platform-surface);
             border-radius: 8px;
-            padding: 22px 28px;
-            margin: 0 0 16px 0;
+            padding: 14px 18px;
+            margin: 0 0 10px 0;
             box-shadow: var(--platform-shadow);
         }
         .platform-header-title {
-            font-size: 1.85rem;
+            font-size: 1.55rem;
             line-height: 1.15;
             font-weight: 840;
-            margin: 0 0 8px 0;
+            margin: 0;
             color: var(--platform-ink);
         }
         .platform-section {
@@ -303,7 +322,7 @@ def configure_page(title):
             justify-content: space-between;
             align-items: flex-end;
             gap: 20px;
-            margin: 24px 0 12px 0;
+            margin: 16px 0 8px 0;
         }
         .platform-section h3 {
             margin: 0;
@@ -313,8 +332,8 @@ def configure_page(title):
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 18px 20px;
-            margin: 8px 0 18px 0;
+            padding: 13px 15px;
+            margin: 6px 0 12px 0;
             box-shadow: var(--platform-shadow);
         }
         .platform-subtle {
@@ -324,18 +343,18 @@ def configure_page(title):
         .platform-card-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 14px;
-            margin: 8px 0 18px 0;
+            gap: 10px;
+            margin: 6px 0 12px 0;
         }
         .platform-kpi {
             position: relative;
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 18px 20px 17px 20px;
+            padding: 12px 15px 11px 15px;
             box-shadow: var(--platform-shadow);
             overflow: hidden;
-            min-height: 108px;
+            min-height: 82px;
         }
         .platform-kpi:before {
             content: "";
@@ -351,11 +370,11 @@ def configure_page(title):
             font-size: 0.82rem;
             font-weight: 780;
             text-transform: uppercase;
-            margin-bottom: 9px;
+            margin-bottom: 6px;
         }
         .platform-kpi-value {
             color: var(--platform-ink);
-            font-size: 1.82rem;
+            font-size: 1.55rem;
             line-height: 1.1;
             font-weight: 860;
             overflow-wrap: anywhere;
@@ -383,9 +402,9 @@ def configure_page(title):
             border: 1px solid var(--platform-border);
             border-left: 4px solid var(--platform-accent);
             border-radius: 8px;
-            padding: 15px 16px;
+            padding: 11px 12px;
             color: var(--platform-muted);
-            margin: 8px 0 16px 0;
+            margin: 6px 0 10px 0;
             font-size: 0.96rem;
             line-height: 1.5;
         }
@@ -398,18 +417,18 @@ def configure_page(title):
             border-radius: 8px;
             background: var(--platform-border);
             box-shadow: var(--platform-shadow);
-            margin: 8px 0 18px 0;
+            margin: 6px 0 12px 0;
         }
         .platform-detail {
             background: #ffffff;
-            padding: 15px 17px;
-            min-height: 76px;
+            padding: 10px 12px;
+            min-height: 58px;
         }
         .platform-detail-label {
             color: var(--platform-muted);
             font-size: 0.82rem;
             font-weight: 760;
-            margin-bottom: 7px;
+            margin-bottom: 4px;
         }
         .platform-detail-value {
             color: var(--platform-ink);
@@ -425,9 +444,9 @@ def configure_page(title):
             background: #ffffff;
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 14px 16px;
+            padding: 10px 12px;
             box-shadow: var(--platform-shadow);
-            margin: 8px 0 18px 0;
+            margin: 6px 0 12px 0;
         }
         .platform-action-title {
             color: var(--platform-ink);
@@ -442,8 +461,8 @@ def configure_page(title):
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 16px 18px;
-            margin-bottom: 10px;
+            padding: 12px 14px;
+            margin-bottom: 8px;
             box-shadow: var(--platform-shadow);
         }
         .platform-run-main {
@@ -464,7 +483,7 @@ def configure_page(title):
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 17px 18px;
+            padding: 12px 14px;
             box-shadow: var(--platform-shadow);
         }
         div[data-testid="stMetricLabel"] p {
@@ -475,7 +494,7 @@ def configure_page(title):
         div[data-testid="stMetricValue"] {
             color: var(--platform-ink);
             font-weight: 820;
-            font-size: 1.72rem;
+            font-size: 1.5rem;
         }
         .stButton > button,
         .stDownloadButton > button,
@@ -485,7 +504,7 @@ def configure_page(title):
             background: #ffffff !important;
             color: var(--platform-accent) !important;
             font-weight: 760 !important;
-            min-height: 2.7rem;
+            min-height: 2.35rem;
             font-size: 0.98rem !important;
             padding-left: 1rem !important;
             padding-right: 1rem !important;
@@ -502,7 +521,7 @@ def configure_page(title):
             border-radius: 7px !important;
             border-color: var(--platform-border) !important;
             background: #ffffff !important;
-            min-height: 2.6rem;
+            min-height: 2.35rem;
             font-size: 0.98rem;
         }
         input, textarea, [data-baseweb="select"] span {
@@ -534,7 +553,7 @@ def configure_page(title):
             font-size: 0.92rem !important;
         }
         div[data-testid="stHorizontalBlock"] {
-            gap: 0.75rem !important;
+            gap: 0.55rem !important;
         }
         @media (min-width: 1600px) {
             .block-container {
@@ -584,8 +603,17 @@ def configure_page(title):
 
 def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
     active = str(active)
+    nav_links = []
+    for key, label, _page in NAV_ITEMS:
+        css_class = "platform-nav-item active" if key == active else "platform-nav-item"
+        nav_links.append(
+            (
+                f'<a class="{css_class}" href="{escape(_nav_href(key))}" target="_self">'
+                f'{_svg_icon(_nav_icon(key))}<span>{escape(label)}</span></a>'
+            )
+        )
     st.sidebar.markdown(
-        """
+        f"""
         <div class="platform-sidebar-menu">
             <div class="platform-brand">
                 <div class="platform-logo-mark"></div>
@@ -595,12 +623,11 @@ def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
                 </div>
             </div>
             <div class="platform-sidebar-title">产品工作流</div>
+            <nav class="platform-nav-list">{"".join(nav_links)}</nav>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    for key, label, page in NAV_ITEMS:
-        st.sidebar.page_link(page, label=label)
     st.markdown(
         f"""
         <div class="platform-topbar">
