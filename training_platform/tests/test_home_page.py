@@ -17,7 +17,9 @@ class HomePageTests(unittest.TestCase):
         source = HOME_PAGE.read_text(encoding="utf-8")
 
         self.assertIn("run_row(", source)
-        self.assertIn("任务类型", source)
+        self.assertIn('f"{kind} · {created}"', source)
+        self.assertNotIn("任务类型", source)
+        self.assertNotIn("创建时间", source)
         self.assertNotIn('"pid": job.get("pid")', source)
         self.assertNotIn('st.dataframe(pd.DataFrame(job_rows)', source)
 
