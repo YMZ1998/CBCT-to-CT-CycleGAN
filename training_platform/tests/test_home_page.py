@@ -21,6 +21,15 @@ class HomePageTests(unittest.TestCase):
         self.assertNotIn('"pid": job.get("pid")', source)
         self.assertNotIn('st.dataframe(pd.DataFrame(job_rows)', source)
 
+    def test_recent_tasks_use_business_titles(self):
+        source = HOME_PAGE.read_text(encoding="utf-8")
+
+        self.assertIn("task_titles =", source)
+        self.assertIn('"train": "模型训练"', source)
+        self.assertIn('"onnx": "模型导出"', source)
+        self.assertIn("task_titles.get", source)
+        self.assertNotIn('title = job.get("title") or kind', source)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -46,12 +46,17 @@ kind_labels = {
     "preprocess": "数据处理",
     "onnx": "模型导出",
 }
+task_titles = {
+    "train": "模型训练",
+    "preprocess": "数据准备",
+    "onnx": "模型导出",
+}
 
 if recent_jobs:
     for job in recent_jobs:
         kind = kind_labels.get(job.get("kind"), "平台任务")
         created = job.get("created_at") or "-"
-        title = job.get("title") or kind
+        title = task_titles.get(job.get("kind"), "平台任务")
         run_row(title, f"任务类型 {kind} · 创建时间 {created}", status=job.get("status"))
 else:
     callout("暂无任务。可从数据管理或训练配置页面开始。")
