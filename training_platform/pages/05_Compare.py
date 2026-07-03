@@ -1,5 +1,6 @@
 import base64
 import json
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -21,10 +22,16 @@ from training_platform.core.ui import callout, configure_page, detail_grid, metr
 DEMO_CBCT_PATH = PROJECT_ROOT / "installer" / "result" / "origin_cbct.nii.gz"
 DEMO_CT_PATH = PROJECT_ROOT / "installer" / "result" / "predict.nii.gz"
 VIEWER_RENDER_VERSION = 3
+WINDOW_MIN = -800.0
+WINDOW_MAX = 1500.0
 
 
 def _file_stamp(path):
     return int(Path(path).stat().st_mtime_ns)
+
+
+def _file_modified_text(path):
+    return datetime.fromtimestamp(Path(path).stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
 
 
 @st.cache_resource(show_spinner=False)
@@ -64,6 +71,61 @@ def _render_slice(cbct_slice, ct_slice, window_min=-800.0, window_max=1500.0):
         clinical_viewer_panel(heatmap, "Heatmap", "", heatmap=True),
     ]
     return [_jpeg_data_uri(panel) for panel in panels], stats
+
+
+def _window_volume_to_unit(volume, window_min=WINDOW_MIN, window_max=WINDOW_MAX):
+    clipped = np.clip(volume.astype(np.float32), float(window_min), float(window_max))
+    return np.clip((clipped - float(window_min)) / (float(window_max) - float(window_min)), 0.0, 1.0)
+
+
+def _global_ssim(reference, moving, mask=None, data_range=1.0):
+    reference = reference.astype(np.float64)
+    moving = moving.astype(np.float64)
+    if mask is not None:
+        reference = reference[mask]
+        moving = moving[mask]
+    if reference.size == 0 or moving.size == 0:
+        return 0.0
+
+    c1 = (0.01 * data_range) ** 2
+    c2 = (0.03 * data_range) ** 2
+    ref_mean = float(reference.mean())
+    mov_mean = float(moving.mean())
+    ref_var = float(((reference - ref_mean) ** 2).mean())
+    mov_var = float(((moving - mov_mean) ** 2).mean())
+    covariance = float(((reference - ref_mean) * (moving - mov_mean)).mean())
+    denominator = (ref_mean**2 + mov_mean**2 + c1) * (ref_var + mov_var + c2)
+    if denominator <= 1e-12:
+        return 1.0 if np.allclose(reference, moving) else 0.0
+    return float(((2 * ref_mean * mov_mean + c1) * (2 * covariance + c2)) / denominator)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _volume_metrics(cbct_path, ct_path, cbct_stamp, ct_stamp):
+    cbct = _nifti_volume(cbct_path, cbct_stamp)["volume"]
+    ct = _nifti_volume(ct_path, ct_stamp)["volume"]
+    if cbct.shape != ct.shape:
+        common_shape = tuple(min(a, b) for a, b in zip(cbct.shape, ct.shape))
+        slices = tuple(slice(0, size) for size in common_shape)
+        cbct = cbct[slices]
+        ct = ct[slices]
+
+    cbct_unit = _window_volume_to_unit(cbct)
+    ct_unit = _window_volume_to_unit(ct)
+    body_mask = np.maximum(cbct_unit, ct_unit) > 0.035
+    if int(body_mask.sum()) < 256:
+        body_mask = np.ones(cbct.shape, dtype=bool)
+
+    hu_delta = ct.astype(np.float32) - cbct.astype(np.float32)
+    hu_delta_body = hu_delta[body_mask]
+    unit_delta = ct_unit[body_mask] - cbct_unit[body_mask]
+    rmse_unit = float(np.sqrt(np.mean(unit_delta * unit_delta)))
+    return {
+        "ssim": _global_ssim(cbct_unit, ct_unit, mask=body_mask, data_range=1.0),
+        "mae_hu": float(np.mean(np.abs(hu_delta_body))),
+        "rmse_hu": float(np.sqrt(np.mean(hu_delta_body * hu_delta_body))),
+        "psnr_db": float("inf") if rmse_unit <= 1e-12 else float(20.0 * np.log10(1.0 / rmse_unit)),
+    }
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -266,28 +328,29 @@ ct_info = _nifti_volume(str(DEMO_CT_PATH), ct_stamp)
 if cbct_info["shape"] != ct_info["shape"]:
     st.warning("当前序列尺寸不一致，请重新同步影像序列。")
 
-frames, initial_index, stats = _viewer_payload(
+frames, initial_index, _ = _viewer_payload(
     str(DEMO_CBCT_PATH),
     str(DEMO_CT_PATH),
     cbct_stamp,
     ct_stamp,
     VIEWER_RENDER_VERSION,
 )
+volume_stats = _volume_metrics(str(DEMO_CBCT_PATH), str(DEMO_CT_PATH), cbct_stamp, ct_stamp)
 
 detail_grid([
-    ("患者 ID", "RT-260703-0418"),
-    ("输入模态", "CBCT"),
-    ("输出序列", "CT"),
-    ("处理状态", "已完成"),
-    ("生成时间", "2025-05-27 10:52:31"),
+    ("CBCT", DEMO_CBCT_PATH.name),
+    ("CT", DEMO_CT_PATH.name),
+    ("体数据尺寸", " x ".join(map(str, cbct_info["shape"]))),
+    ("切片数", len(frames)),
+    ("更新时间", _file_modified_text(DEMO_CT_PATH)),
 ])
 
 section_header("影像对比", "CBCT、CT 与 Heatmap 三联显示，支持本地前端切层。")
 _viewer_component(frames, initial_index)
 
 metric_cards([
-    {"label": "结构一致性", "value": "0.94", "help": "SSIM", "accent": "#075aaa"},
-    {"label": "噪声水平", "value": "低", "help": "Noise level", "accent": "#0f9f95"},
-    {"label": "伪影趋势", "value": "下降", "help": "Artifact trend", "accent": "#7c3aed"},
-    {"label": "处理状态", "value": "完成", "help": f"第 {initial_index + 1}/{len(frames)} 层", "accent": "#17864b"},
+    {"label": "SSIM", "value": f"{volume_stats['ssim']:.3f}", "accent": "#075aaa"},
+    {"label": "MAE HU", "value": f"{volume_stats['mae_hu']:.1f}", "accent": "#0f9f95"},
+    {"label": "RMSE HU", "value": f"{volume_stats['rmse_hu']:.1f}", "accent": "#7c3aed"},
+    {"label": "PSNR dB", "value": f"{volume_stats['psnr_db']:.1f}", "accent": "#17864b"},
 ])
