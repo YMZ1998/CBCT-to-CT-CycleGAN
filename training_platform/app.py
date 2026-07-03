@@ -15,8 +15,7 @@ datasets = scan_datasets(update_registry=True)
 state = load_state()
 
 page_header(
-    "CBCT-to-CT 训练工作台",
-    "面向本地 MIR 环境的数据准备、模型训练、运行监控、影像对比和模型导出的统一入口。",
+    "CBCT-to-CT 训练工作台"
 )
 
 train_active = jobs.active_jobs("train")
@@ -31,15 +30,22 @@ metric_cards([
     {"label": "任务", "value": len(train_active) + len(preprocess_active), "help": "当前运行中", "accent": "#b54708"},
 ])
 
-section_header("系统概览", "平台运行文件与原训练代码隔离，便于演示、复现和清理。")
+section_header("运行状态")
 detail_grid([
     ("运行环境", "MIR"),
-    ("工作目录", display_path(WORKSPACE_ROOT)),
-    ("训练入口", "train.py"),
-    ("导出入口", "utils/convert_onnx.py"),
+    ("数据状态", f"{len(datasets)} 组"),
+    ("实验数量", len(state["experiments"])),
+    ("活动任务", len(train_active) + len(preprocess_active)),
 ])
 
-section_header("最近任务", "查看平台管理的预处理、训练和导出任务。")
+with st.expander("系统诊断"):
+    detail_grid([
+        ("工作区", display_path(WORKSPACE_ROOT)),
+        ("训练程序", "train.py"),
+        ("导出程序", "utils/convert_onnx.py"),
+    ])
+
+section_header("最近任务")
 recent_jobs = sorted(state["jobs"].values(), key=lambda item: item.get("created_at", ""), reverse=True)[:6]
 kind_labels = {
     "train": "训练任务",

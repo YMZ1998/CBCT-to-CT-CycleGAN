@@ -19,8 +19,7 @@ datasets = scan_datasets(update_registry=True)
 state = load_state()
 
 page_header(
-    "训练配置",
-    "创建或恢复 CBCT-to-CT 训练任务，并由平台统一管理运行目录、日志和产物。",
+    "训练配置"
 )
 
 if not datasets:
@@ -37,7 +36,7 @@ metric_cards([
     {"label": "运行方式", "value": "隔离", "help": "子进程执行", "accent": "#b54708"},
 ])
 
-section_header("训练任务", "选择数据集与训练参数，平台会自动生成隔离运行目录。")
+section_header("训练任务")
 mode = st.radio("运行模式", ["新建训练", "恢复训练"], horizontal=True)
 
 with st.form("experiment_form"):
@@ -129,13 +128,26 @@ if submitted:
     except Exception as exc:
         st.error(str(exc))
 
-section_header("已有实验", "最近的平台实验和 checkpoint 状态。")
+section_header("已有实验")
 if existing_runs:
+    diagnostic_rows = []
     for run in existing_runs[:10]:
         exp = state["experiments"][run]
         run_dir = Path(exp["run_dir"])
         latest = run_dir / "latest.pth"
-        status = "completed" if latest.exists() else "starting"
-        run_row(run, f"{run_dir} | latest checkpoint: {latest.exists()}", status=status)
+        ready = latest.exists()
+        status = "completed" if ready else "starting"
+        experiment_summary = "模型已生成" if ready else "等待产物"
+        config_summary = exp.get("config", {})
+        dataset_label = config_summary.get("dataset_id", "未绑定数据")
+        run_row(run, f"{experiment_summary} · 数据集 {dataset_label}", status=status)
+        diagnostic_rows.append({
+            "experiment": run,
+            "ready": ready,
+            "run_dir": str(run_dir),
+            "latest": str(latest),
+        })
+    with st.expander("实验诊断"):
+        st.dataframe(diagnostic_rows, width="stretch", hide_index=True)
 else:
     callout("暂无已登记实验。")
