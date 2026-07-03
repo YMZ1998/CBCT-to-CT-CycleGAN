@@ -80,6 +80,29 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_heatmap_uses_clinical_dark_to_hot_palette(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "const heatStops =",
+            "[0.0, [2, 8, 23]]",
+            "function interpolateHeatColor",
+            "return interpolateHeatColor(heatStops",
+            "heatColor(0)",
+        ):
+            self.assertIn(token, source)
+
+    def test_heatmap_masks_air_background(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "function isAirBackground",
+            "cbctHu <= -950 && ctHu <= -750",
+            "kind === \"heat\" && isAirBackground(cbctHu, ctHu)",
+            "heatColor(0)",
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()

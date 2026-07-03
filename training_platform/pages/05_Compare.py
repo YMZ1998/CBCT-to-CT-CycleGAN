@@ -439,13 +439,34 @@ def _viewer_component(payload_url, initial_index):
           return state.invert ? 1 - unit : unit;
         };
         const gray = (hu) => Math.round(windowUnit(hu) * 255);
-        const heatColor = (t) => {
+        const heatStops = [
+          [0.0, [2, 8, 23]],
+          [0.12, [8, 31, 84]],
+          [0.32, [20, 104, 190]],
+          [0.52, [22, 184, 210]],
+          [0.72, [244, 219, 75]],
+          [0.9, [239, 112, 38]],
+          [1.0, [203, 39, 43]],
+        ];
+        function interpolateHeatColor(stops, t) {
           t = clamp(t, 0, 1);
-          if (t < 0.25) return [0, Math.round(255 * t * 4), 180 + Math.round(75 * t * 4)];
-          if (t < 0.5) return [0, 255, Math.round(255 * (1 - (t - 0.25) * 4))];
-          if (t < 0.75) return [Math.round(255 * (t - 0.5) * 4), 255, 0];
-          return [255, Math.round(255 * (1 - (t - 0.75) * 4)), 0];
+          for (let i = 1; i < stops.length; i += 1) {
+            const [rightAt, rightColor] = stops[i];
+            const [leftAt, leftColor] = stops[i - 1];
+            if (t <= rightAt) {
+              const span = Math.max(rightAt - leftAt, 0.001);
+              const local = (t - leftAt) / span;
+              return leftColor.map((channel, index) => Math.round(channel + (rightColor[index] - channel) * local));
+            }
+          }
+          return stops[stops.length - 1][1];
+        }
+        const heatColor = (t) => {
+          return interpolateHeatColor(heatStops, t);
         };
+        function isAirBackground(cbctHu, ctHu) {
+          return cbctHu <= -950 && ctHu <= -750;
+        }
         const panelKind = (panel) => {
           if (panel === 0) return "cbct";
           if (panel === 1) return "ct";
@@ -461,7 +482,9 @@ def _viewer_component(payload_url, initial_index):
             const cbctHu = cbct[offset + i];
             const ctHu = ct[offset + i];
             if (kind === "heat") {
-              const [r, g, b] = heatColor(Math.abs(ctHu - cbctHu) / heatMax);
+              const [r, g, b] = kind === "heat" && isAirBackground(cbctHu, ctHu)
+                ? heatColor(0)
+                : heatColor(Math.abs(ctHu - cbctHu) / heatMax);
               out[j] = r; out[j + 1] = g; out[j + 2] = b;
             } else if (kind === "blend") {
               const mixed = Math.round(gray(cbctHu) * (1 - state.alpha) + gray(ctHu) * state.alpha);
@@ -515,6 +538,7 @@ def _viewer_component(payload_url, initial_index):
           const x = canvas.width - 30;
           const y = 92;
           const h = 138;
+          const [lowR, lowG, lowB] = heatColor(0);
           for (let i = 0; i < h; i += 1) {
             const [r, g, b] = heatColor(1 - i / h);
             ctx.strokeStyle = `rgb(${r},${g},${b})`;
@@ -526,6 +550,9 @@ def _viewer_component(payload_url, initial_index):
           ctx.fillStyle = "#f4f8ff";
           ctx.font = "bold 12px Segoe UI, Arial";
           ctx.fillText("高", x - 2, y - 12);
+          ctx.fillStyle = `rgb(${lowR},${lowG},${lowB})`;
+          ctx.fillRect(x, y + h + 4, 12, 2);
+          ctx.fillStyle = "#f4f8ff";
           ctx.fillText("低", x - 2, y + h + 18);
         }
 
