@@ -6,12 +6,12 @@ import streamlit as st
 APP_VERSION = "1.0"
 
 NAV_ITEMS = [
-    ("Home", "工作台", "/", "home"),
-    ("Datasets", "数据管理", "/Datasets", "database"),
-    ("Experiments", "训练配置", "/Experiments", "activity"),
-    ("Monitor", "运行监控", "/Monitor", "monitor"),
-    ("Artifacts", "模型产物", "/Artifacts", "archive"),
-    ("Compare", "影像对比", "/Compare", "layers"),
+    ("Home", "工作台", "app.py"),
+    ("Datasets", "数据管理", "pages/01_Datasets.py"),
+    ("Experiments", "训练配置", "pages/02_Experiments.py"),
+    ("Monitor", "运行监控", "pages/03_Monitor.py"),
+    ("Artifacts", "模型产物", "pages/04_Artifacts.py"),
+    ("Compare", "影像对比", "pages/05_Compare.py"),
 ]
 
 
@@ -197,6 +197,29 @@ def configure_page(title):
             height: 22px;
             color: currentColor;
             flex: 0 0 22px;
+        }
+        [data-testid="stSidebar"] div[data-testid="stPageLink"] {
+            padding: 0 0.82rem;
+            margin-bottom: 0.48rem;
+        }
+        [data-testid="stSidebar"] div[data-testid="stPageLink"] a {
+            min-height: 45px;
+            border-radius: 8px;
+            padding: 0.72rem 0.82rem;
+            text-decoration: none !important;
+            color: #17273d !important;
+            font-size: 0.96rem;
+            font-weight: 760;
+        }
+        [data-testid="stSidebar"] div[data-testid="stPageLink"] a:hover,
+        [data-testid="stSidebar"] div[data-testid="stPageLink"] a[aria-current="page"] {
+            background: var(--platform-accent-soft);
+            color: var(--platform-accent) !important;
+        }
+        [data-testid="stSidebar"] div[data-testid="stPageLink"] p {
+            font-size: 0.96rem !important;
+            font-weight: 760 !important;
+            color: inherit !important;
         }
         .platform-sidebar-foot {
             border-top: 1px solid var(--platform-border);
@@ -590,17 +613,8 @@ def configure_page(title):
 
 def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
     active = str(active)
-    nav_html = []
-    for key, label, href, icon in NAV_ITEMS:
-        active_class = " active" if active in {key, label} else ""
-        nav_html.append(
-            (
-                f'<a class="platform-nav-item{active_class}" href="{href}" target="_self">'
-                f'{_svg_icon(icon)}<span>{escape(label)}</span></a>'
-            )
-        )
     st.sidebar.markdown(
-        f"""
+        """
         <div class="platform-sidebar-menu">
             <div class="platform-brand">
                 <div class="platform-logo-mark"></div>
@@ -610,7 +624,15 @@ def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
                 </div>
             </div>
             <div class="platform-sidebar-title">产品工作流</div>
-            {"".join(nav_html)}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    for key, label, page in NAV_ITEMS:
+        st.sidebar.page_link(page, label=label)
+    st.sidebar.markdown(
+        """
+        <div class="platform-sidebar-menu">
             <div class="platform-sidebar-foot">
                 MIR 本地运行环境<br/>
                 训练产物隔离管理
