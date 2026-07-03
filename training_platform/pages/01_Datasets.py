@@ -17,12 +17,12 @@ ensure_workspace()
 jobs.refresh_jobs()
 
 page_header(
-    "Datasets",
-    "Register processed CycleGAN datasets, inspect CBCT/CT pairing, and launch synthRAD Task2 preprocessing.",
+    "数据管理",
+    "登记已处理数据集，检查 CBCT/CT 配对质量，并启动 synthRAD Task2 预处理。",
 )
 
-if st.button("Refresh dataset registry", width="content"):
-    st.toast("Dataset registry refreshed")
+if st.button("刷新数据登记", width="content"):
+    st.toast("数据登记已刷新")
 
 datasets = scan_datasets(update_registry=True)
 
@@ -45,28 +45,28 @@ for dataset in datasets:
 total_train_pairs = sum(min(item["counts"].get("train/A", 0), item["counts"].get("train/B", 0)) for item in datasets)
 total_test_pairs = sum(min(item["counts"].get("test/A", 0), item["counts"].get("test/B", 0)) for item in datasets)
 metric_cards([
-    {"label": "Datasets", "value": len(datasets), "help": "project + platform", "accent": "#2563eb"},
-    {"label": "Train pairs", "value": f"{total_train_pairs:,}", "help": "available for training", "accent": "#0f9f95"},
-    {"label": "Test pairs", "value": f"{total_test_pairs:,}", "help": "available for validation", "accent": "#7c3aed"},
-    {"label": "Target format", "value": "NPY", "help": "CycleGAN train/A train/B", "accent": "#b54708"},
+    {"label": "数据集", "value": len(datasets), "help": "项目 + 平台", "accent": "#2563eb"},
+    {"label": "训练配对", "value": f"{total_train_pairs:,}", "help": "可用于训练", "accent": "#0f9f95"},
+    {"label": "测试配对", "value": f"{total_test_pairs:,}", "help": "可用于验证", "accent": "#7c3aed"},
+    {"label": "格式", "value": "NPY", "help": "train/A train/B", "accent": "#b54708"},
 ])
 
-section_header("Available Datasets", "Processed datasets detected in the project and platform workspaces.")
+section_header("可用数据集", "平台自动识别项目目录和工作目录中的已处理数据集。")
 if rows:
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 else:
-    st.warning("No processed datasets found.")
+    st.warning("未发现已处理数据集。")
 
-section_header("Quality Check", "Inspect paired A/B axial slices before launching training.")
+section_header("质量检查", "训练前抽查配对切片，确认 CBCT 与 CT 方向和内容一致。")
 if datasets:
     dataset_options = {f"{item['name']} ({item['source']})": item for item in datasets}
-    selected_label = st.selectbox("Dataset", list(dataset_options.keys()))
+    selected_label = st.selectbox("数据集", list(dataset_options.keys()))
     selected = dataset_options[selected_label]
     col_a, col_b = st.columns([1, 2])
     with col_a:
-        sample_index = st.number_input("Sample index", min_value=0, value=0, step=1)
-        if st.button("Generate QC preview", type="primary"):
-            with st.spinner("Rendering CBCT/CT pair preview..."):
+        sample_index = st.number_input("样本序号", min_value=0, value=0, step=1)
+        if st.button("生成质检预览", type="primary"):
+            with st.spinner("正在生成 CBCT/CT 质检预览..."):
                 preview_path, info = make_qc_preview(selected, int(sample_index))
                 st.session_state["dataset_preview_path"] = str(preview_path)
                 st.session_state["dataset_preview_info"] = info
@@ -76,28 +76,28 @@ if datasets:
             st.image(preview_path, caption=display_path(preview_path), width="stretch")
             st.json(st.session_state.get("dataset_preview_info", {}))
         else:
-            callout("Generate a QC preview to inspect paired A/B slices.")
+            callout("点击生成质检预览后，可查看配对 A/B 切片。")
 
-    with st.expander("Dataset metadata", expanded=False):
+    with st.expander("高级信息：数据集元数据", expanded=False):
         st.json(selected.get("metadata", {}))
 
-section_header("Preprocess synthRAD Task2", "Create an isolated platform dataset from raw case folders.")
+section_header("预处理 synthRAD Task2", "从原始病例目录创建隔离的平台数据集。")
 with st.form("preprocess_form"):
     col1, col2, col3 = st.columns(3)
-    input_dir = col1.text_input("Input case directory", value=r"E:\Data\synthRAD2025_Task2_Train\Task2\TH")
-    dataset_name = col2.text_input("Output dataset name", value="thorax-512-platform")
-    size = col3.number_input("Image size", min_value=128, max_value=1024, value=512, step=64)
+    input_dir = col1.text_input("输入病例目录", value=r"E:\Data\synthRAD2025_Task2_Train\Task2\TH")
+    dataset_name = col2.text_input("输出数据集名称", value="thorax-512-platform")
+    size = col3.number_input("图像尺寸", min_value=128, max_value=1024, value=512, step=64)
 
     col4, col5, col6 = st.columns(3)
-    train_ratio = col4.number_input("Train ratio", min_value=0.1, max_value=0.95, value=0.8, step=0.05)
-    slice_step = col5.number_input("Slice step", min_value=1, max_value=20, value=3, step=1)
-    min_mask_pixels = col6.number_input("Min mask pixels", min_value=1, max_value=10000, value=128, step=32)
+    train_ratio = col4.number_input("训练集比例", min_value=0.1, max_value=0.95, value=0.8, step=0.05)
+    slice_step = col5.number_input("切片步长", min_value=1, max_value=20, value=3, step=1)
+    min_mask_pixels = col6.number_input("最小掩膜像素", min_value=1, max_value=10000, value=128, step=32)
 
     col7, col8, col9 = st.columns(3)
-    clip_min = col7.number_input("Clip min HU", value=-1024)
-    clip_max = col8.number_input("Clip max HU", value=2000)
-    seed = col9.number_input("Seed", min_value=1, value=2025, step=1)
-    overwrite = st.checkbox("Overwrite existing output dataset", value=False)
+    clip_min = col7.number_input("HU 下限", value=-1024)
+    clip_max = col8.number_input("HU 上限", value=2000)
+    seed = col9.number_input("随机种子", min_value=1, value=2025, step=1)
+    overwrite = st.checkbox("覆盖已有输出数据集", value=False)
 
     config = {
         "conda_env": "MIR",
@@ -113,8 +113,9 @@ with st.form("preprocess_form"):
         "overwrite": overwrite,
     }
     command = build_prepare_command(config)
-    st.code(quote_command(command), language="powershell")
-    submitted = st.form_submit_button("Start preprocessing", type="primary")
+    with st.expander("高级信息：预处理命令", expanded=False):
+        st.code(quote_command(command), language="powershell")
+    submitted = st.form_submit_button("开始预处理", type="primary")
 
 if submitted:
     try:
@@ -129,6 +130,6 @@ if submitted:
             metadata={"dataset_name": config["dataset_name"]},
             job_id=job_id,
         )
-        st.success(f"Preprocess job started: {job['id']}")
+        st.success(f"预处理任务已启动：{job['id']}")
     except Exception as exc:
         st.error(str(exc))

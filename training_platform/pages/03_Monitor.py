@@ -16,13 +16,13 @@ jobs.refresh_jobs()
 state = load_state()
 
 page_header(
-    "Monitor",
-    "Track subprocess status, training logs, parsed losses, and local GPU usage.",
+    "运行监控",
+    "集中查看任务状态、训练进度、GPU 信息和必要的运行日志。",
 )
 
-section_header("System Snapshot", "Refresh job state and inspect local GPU availability.")
+section_header("系统状态", "刷新任务状态并查看本机 GPU 可用情况。")
 col1, col2 = st.columns([1, 4])
-if col1.button("Refresh", width="stretch"):
+if col1.button("刷新", width="stretch"):
     jobs.refresh_jobs()
     st.rerun()
 
@@ -31,7 +31,7 @@ with col2:
     if gpu_rows:
         st.dataframe(pd.DataFrame(gpu_rows), width="stretch", hide_index=True)
     else:
-        callout("No nvidia-smi GPU snapshot available.")
+        callout("未读取到 nvidia-smi GPU 信息。")
 
 job_rows = []
 for job in sorted(state["jobs"].values(), key=lambda item: item.get("created_at", ""), reverse=True):
@@ -48,43 +48,43 @@ for job in sorted(state["jobs"].values(), key=lambda item: item.get("created_at"
 
 active_count = sum(1 for row in job_rows if row["status"] in {"starting", "running", "stopping"})
 metric_cards([
-    {"label": "Jobs", "value": len(job_rows), "help": "tracked subprocesses", "accent": "#2563eb"},
-    {"label": "Active", "value": active_count, "help": "currently running", "accent": "#0f9f95"},
-    {"label": "Completed", "value": sum(1 for row in job_rows if row["status"] == "completed"), "help": "successful jobs", "accent": "#7c3aed"},
-    {"label": "Failed/Stopped", "value": sum(1 for row in job_rows if row["status"] in {"failed", "stopped"}), "help": "requires review", "accent": "#c4320a"},
+    {"label": "任务", "value": len(job_rows), "help": "平台追踪", "accent": "#2563eb"},
+    {"label": "运行中", "value": active_count, "help": "当前活动", "accent": "#0f9f95"},
+    {"label": "已完成", "value": sum(1 for row in job_rows if row["status"] == "completed"), "help": "成功结束", "accent": "#7c3aed"},
+    {"label": "需关注", "value": sum(1 for row in job_rows if row["status"] in {"failed", "stopped"}), "help": "失败或停止", "accent": "#c4320a"},
 ])
 
-section_header("Jobs", "Select a job to inspect its command, metrics, and log tail.")
+section_header("任务列表", "选择一个任务查看运行状态和训练指标。")
 if job_rows:
     st.dataframe(pd.DataFrame(job_rows), width="stretch", hide_index=True)
 else:
-    callout("No jobs have been started.")
+    callout("暂无已启动任务。")
     st.stop()
 
-selected_job_id = st.selectbox("Inspect job", [row["id"] for row in job_rows])
+selected_job_id = st.selectbox("查看任务", [row["id"] for row in job_rows])
 selected_job = state["jobs"][selected_job_id]
 
 cols = st.columns(4)
-cols[0].markdown(f"Status<br>{status_badge(selected_job.get('status'))}", unsafe_allow_html=True)
+cols[0].markdown(f"状态<br>{status_badge(selected_job.get('status'))}", unsafe_allow_html=True)
 cols[1].metric("PID", selected_job.get("pid") or "-")
 cols[2].metric("Child PID", selected_job.get("child_pid") or "-")
 cols[3].metric("Return code", selected_job.get("returncode") if selected_job.get("returncode") is not None else "-")
 
 if selected_job.get("status") in {"starting", "running", "stopping"}:
-    if st.button("Stop selected job", type="primary"):
+    if st.button("停止当前任务", type="primary"):
         try:
             jobs.stop_job(selected_job_id)
-            st.success("Stop requested.")
+            st.success("已发送停止请求。")
             st.rerun()
         except Exception as exc:
             st.error(str(exc))
 
-section_header("Command", "The subprocess invocation captured by the platform runner.")
-st.code(" ".join(map(str, selected_job.get("command", []))), language="powershell")
+with st.expander("高级信息：任务命令", expanded=False):
+    st.code(" ".join(map(str, selected_job.get("command", []))), language="powershell")
 
 log_path = selected_job.get("log_path")
 if log_path:
-    section_header("Metrics", "Parsed training progress from stdout.")
+    section_header("训练指标", "从训练输出中解析出的进度和 loss。")
     latest, metrics = parse_training_log(log_path)
     if latest:
         st.json(latest)
@@ -92,13 +92,13 @@ if log_path:
         df = pd.DataFrame(metrics).drop_duplicates(subset=["epoch"], keep="last")
         st.line_chart(df.set_index("epoch")[["loss"]])
     else:
-        callout("No training metrics parsed yet.")
+        callout("暂未解析到训练指标。")
 
-    section_header("Log Tail", "Most recent job output.")
-    st.code(jobs.tail_log(log_path), language="text")
+    with st.expander("高级信息：日志尾部", expanded=False):
+        st.code(jobs.tail_log(log_path), language="text")
 
     run_dir = Path(selected_job["run_dir"])
     metrics_path = run_dir / "metrics.jsonl"
     if metrics_path.exists():
-        with st.expander("metrics.jsonl", expanded=False):
+        with st.expander("高级信息：metrics.jsonl", expanded=False):
             st.code(metrics_path.read_text(encoding="utf-8", errors="replace"), language="json")

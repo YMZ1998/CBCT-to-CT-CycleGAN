@@ -252,8 +252,13 @@ def _center_zoom(image, zoom):
 
 def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, height=560):
     image = _crop_content_region(image.convert("RGB"), heatmap=heatmap)
-    image = _center_zoom(image, 1.10 if heatmap else 1.16)
-    image.thumbnail((590, 452), Image.Resampling.LANCZOS)
+    image = _center_zoom(image, 1.28 if heatmap else 1.42)
+    max_image_w, max_image_h = 626, 470
+    scale = min(max_image_w / max(image.width, 1), max_image_h / max(image.height, 1))
+    image = image.resize(
+        (max(1, int(image.width * scale)), max(1, int(image.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
 
     canvas = Image.new("RGB", (width, height), (5, 10, 17))
     draw = ImageDraw.Draw(canvas)

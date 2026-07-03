@@ -6,12 +6,12 @@ import streamlit as st
 APP_VERSION = "1.0"
 
 NAV_ITEMS = [
-    ("Home", "/", "home"),
-    ("Datasets", "/Datasets", "database"),
-    ("Experiments", "/Experiments", "activity"),
-    ("Monitor", "/Monitor", "monitor"),
-    ("Artifacts", "/Artifacts", "archive"),
-    ("Compare", "/Compare", "layers"),
+    ("Home", "工作台", "/", "home"),
+    ("Datasets", "数据管理", "/Datasets", "database"),
+    ("Experiments", "训练配置", "/Experiments", "activity"),
+    ("Monitor", "运行监控", "/Monitor", "monitor"),
+    ("Artifacts", "模型产物", "/Artifacts", "archive"),
+    ("Compare", "影像对比", "/Compare", "layers"),
 ]
 
 
@@ -390,6 +390,56 @@ def configure_page(title):
             font-size: 0.96rem;
             line-height: 1.5;
         }
+        .platform-detail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1px;
+            overflow: hidden;
+            border: 1px solid var(--platform-border);
+            border-radius: 8px;
+            background: var(--platform-border);
+            box-shadow: var(--platform-shadow);
+            margin: 8px 0 18px 0;
+        }
+        .platform-detail {
+            background: #ffffff;
+            padding: 15px 17px;
+            min-height: 76px;
+        }
+        .platform-detail-label {
+            color: var(--platform-muted);
+            font-size: 0.82rem;
+            font-weight: 760;
+            margin-bottom: 7px;
+        }
+        .platform-detail-value {
+            color: var(--platform-ink);
+            font-size: 1rem;
+            font-weight: 820;
+            overflow-wrap: anywhere;
+        }
+        .platform-action-strip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #ffffff;
+            border: 1px solid var(--platform-border);
+            border-radius: 8px;
+            padding: 14px 16px;
+            box-shadow: var(--platform-shadow);
+            margin: 8px 0 18px 0;
+        }
+        .platform-action-title {
+            color: var(--platform-ink);
+            font-weight: 820;
+            font-size: 1rem;
+        }
+        .platform-action-caption {
+            color: var(--platform-muted);
+            font-size: 0.9rem;
+            margin-top: 4px;
+        }
         .platform-run-row {
             display: flex;
             justify-content: space-between;
@@ -527,6 +577,10 @@ def configure_page(title):
                 align-items: flex-start;
                 flex-direction: column;
             }
+            .platform-action-strip {
+                align-items: flex-start;
+                flex-direction: column;
+            }
         }
         </style>
         """,
@@ -534,11 +588,11 @@ def configure_page(title):
     )
 
 
-def render_shell(active, product="RT-AI Image Engine", section="Training Platform"):
+def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
     active = str(active)
     nav_html = []
-    for label, href, icon in NAV_ITEMS:
-        active_class = " active" if label == active else ""
+    for key, label, href, icon in NAV_ITEMS:
+        active_class = " active" if active in {key, label} else ""
         nav_html.append(
             f'<a class="platform-nav-item{active_class}" href="{href}">{_svg_icon(icon)}<span>{escape(label)}</span></a>'
         )
@@ -552,11 +606,11 @@ def render_shell(active, product="RT-AI Image Engine", section="Training Platfor
                     <div class="platform-brand-sub">IMAGE ENGINE</div>
                 </div>
             </div>
-            <div class="platform-sidebar-title">WORKSPACE</div>
+            <div class="platform-sidebar-title">产品工作流</div>
             {"".join(nav_html)}
             <div class="platform-sidebar-foot">
-                MIR local runtime<br/>
-                Isolated training workspace
+                MIR 本地运行环境<br/>
+                训练产物隔离管理
             </div>
         </div>
         """,
@@ -572,7 +626,7 @@ def render_shell(active, product="RT-AI Image Engine", section="Training Platfor
                 {_svg_icon("help", "platform-top-icon")}
                 <div class="platform-user">
                     <span class="platform-user-dot">{_svg_icon("user", "platform-user-svg")}</span>
-                    <span>Admin</span>
+                    <span>系统管理员</span>
                 </div>
             </div>
         </div>
@@ -625,6 +679,34 @@ def metric_cards(items):
 
 def callout(text):
     st.markdown(f'<div class="platform-callout">{escape(str(text))}</div>', unsafe_allow_html=True)
+
+
+def detail_grid(items):
+    cells = []
+    for label, value in items:
+        cells.append(
+            (
+                '<div class="platform-detail">'
+                f'<div class="platform-detail-label">{escape(str(label))}</div>'
+                f'<div class="platform-detail-value">{escape(str(value))}</div>'
+                '</div>'
+            )
+        )
+    st.markdown(f'<div class="platform-detail-grid">{"".join(cells)}</div>', unsafe_allow_html=True)
+
+
+def action_strip(title, caption):
+    st.markdown(
+        (
+            '<div class="platform-action-strip">'
+            '<div>'
+            f'<div class="platform-action-title">{escape(str(title))}</div>'
+            f'<div class="platform-action-caption">{escape(str(caption))}</div>'
+            '</div>'
+            '</div>'
+        ),
+        unsafe_allow_html=True,
+    )
 
 
 def run_row(title, meta, status=None):
