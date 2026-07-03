@@ -122,7 +122,7 @@ if export_dir.exists():
         } for path in onnx_files]
         for index, row in enumerate(export_rows, start=1):
             export_title = row["title"] if len(export_rows) == 1 else f"{row['title']} {index}"
-            run_row(export_title, f"类型 导出模型 · 大小 {row['大小 MB']} MB", status="completed")
+            run_row(export_title, f"导出模型 · {row['大小 MB']} MB", status="completed")
         with st.expander("导出诊断"):
             st.dataframe(pd.DataFrame([{
                 "file": path.name,

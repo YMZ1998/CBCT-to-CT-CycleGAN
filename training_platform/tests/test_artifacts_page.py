@@ -25,7 +25,10 @@ class ArtifactsPageTests(unittest.TestCase):
         self.assertIn("export_rows", source)
         self.assertIn('"安装端模型"', source)
         self.assertIn("run_row(export_title", source)
+        self.assertIn("run_row(export_title, f\"导出模型 · {row['大小 MB']} MB\"", source)
         self.assertIn("st.expander(\"导出诊断\")", source)
+        self.assertNotIn("类型 导出模型", source)
+        self.assertNotIn(" · 大小 ", source)
         self.assertNotIn("st.dataframe(pd.DataFrame(onnx_rows)", source)
         self.assertNotIn('"path": str(path)', source)
 
