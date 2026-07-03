@@ -221,14 +221,6 @@ def configure_page(title):
             font-weight: 760 !important;
             color: inherit !important;
         }
-        .platform-sidebar-foot {
-            border-top: 1px solid var(--platform-border);
-            margin-top: 1.25rem;
-            padding-top: 1rem;
-            color: var(--platform-muted);
-            font-size: 0.82rem;
-            line-height: 1.5;
-        }
         div[data-testid="stElementContainer"]:has(.platform-topbar) {
             margin-top: -34px !important;
         }
@@ -306,12 +298,6 @@ def configure_page(title):
             margin: 0 0 8px 0;
             color: var(--platform-ink);
         }
-        .platform-header-caption {
-            max-width: 1120px;
-            font-size: 1rem;
-            line-height: 1.55;
-            color: var(--platform-muted);
-        }
         .platform-section {
             display: flex;
             justify-content: space-between;
@@ -322,11 +308,6 @@ def configure_page(title):
         .platform-section h3 {
             margin: 0;
             font-size: 1.18rem !important;
-        }
-        .platform-section p {
-            margin: 5px 0 0 0;
-            color: var(--platform-muted) !important;
-            font-size: 0.95rem;
         }
         .platform-panel {
             background: var(--platform-surface);
@@ -378,11 +359,6 @@ def configure_page(title):
             line-height: 1.1;
             font-weight: 860;
             overflow-wrap: anywhere;
-        }
-        .platform-kpi-help {
-            color: var(--platform-muted);
-            font-size: 0.9rem;
-            margin-top: 8px;
         }
         .platform-status {
             display: inline-flex;
@@ -457,11 +433,6 @@ def configure_page(title):
             color: var(--platform-ink);
             font-weight: 820;
             font-size: 1rem;
-        }
-        .platform-action-caption {
-            color: var(--platform-muted);
-            font-size: 0.9rem;
-            margin-top: 4px;
         }
         .platform-run-row {
             display: flex;
@@ -630,17 +601,6 @@ def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
     )
     for key, label, page in NAV_ITEMS:
         st.sidebar.page_link(page, label=label)
-    st.sidebar.markdown(
-        """
-        <div class="platform-sidebar-menu">
-            <div class="platform-sidebar-foot">
-                MIR 本地运行环境<br/>
-                训练产物隔离管理
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
     st.markdown(
         f"""
         <div class="platform-topbar">
@@ -660,14 +620,12 @@ def render_shell(active, product="RT-AI Image Engine", section="训练平台"):
     )
 
 
-def page_header(title, caption):
+def page_header(title, caption=""):
     title = escape(str(title))
-    caption = escape(str(caption))
     st.markdown(
         (
             '<div class="platform-header">'
             f'<div class="platform-header-title">{title}</div>'
-            f'<div class="platform-header-caption">{caption}</div>'
             "</div>"
         ),
         unsafe_allow_html=True,
@@ -676,9 +634,8 @@ def page_header(title, caption):
 
 def section_header(title, caption=None):
     title = escape(str(title))
-    caption_html = f"<p>{escape(str(caption))}</p>" if caption else ""
     st.markdown(
-        f'<div class="platform-section"><div><h3>{title}</h3>{caption_html}</div></div>',
+        f'<div class="platform-section"><div><h3>{title}</h3></div></div>',
         unsafe_allow_html=True,
     )
 
@@ -689,13 +646,11 @@ def metric_cards(items):
         accent = escape(str(item.get("accent", "#075aaa")))
         label = escape(str(item["label"]))
         value = escape(str(item["value"]))
-        help_text = escape(str(item.get("help", "")))
         cards.append(
             (
                 f'<div class="platform-kpi" style="--kpi-accent:{accent}">'
                 f'<div class="platform-kpi-label">{label}</div>'
                 f'<div class="platform-kpi-value">{value}</div>'
-                f'<div class="platform-kpi-help">{help_text}</div>'
                 "</div>"
             )
         )
@@ -726,7 +681,6 @@ def action_strip(title, caption):
             '<div class="platform-action-strip">'
             '<div>'
             f'<div class="platform-action-title">{escape(str(title))}</div>'
-            f'<div class="platform-action-caption">{escape(str(caption))}</div>'
             '</div>'
             '</div>'
         ),

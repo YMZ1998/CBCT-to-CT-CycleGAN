@@ -7,7 +7,7 @@ from training_platform.core import jobs
 from training_platform.core.datasets import scan_datasets
 from training_platform.core.paths import WORKSPACE_ROOT, display_path, ensure_workspace
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, page_header, render_shell, run_row, section_header
+from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, page_header, render_shell, section_header
 
 
 configure_page("Home")
@@ -59,12 +59,5 @@ if job_rows:
 else:
     callout("暂无任务。可从数据管理或训练配置页面开始。")
 
-with st.expander("高级信息：启动命令", expanded=False):
-    st.code("powershell -ExecutionPolicy Bypass -File training_platform/start_platform.ps1", language="powershell")
-
 if not Path("training_platform/requirements.txt").exists():
     st.warning("requirements.txt is missing.")
-
-with st.expander("当前活动任务详情", expanded=False):
-    for job in train_active + preprocess_active:
-        run_row(job["title"], f"PID {job.get('pid')} | {job.get('created_at')}", status=job.get("status"))

@@ -291,10 +291,3 @@ metric_cards([
     {"label": "伪影趋势", "value": "下降", "help": "Artifact trend", "accent": "#7c3aed"},
     {"label": "处理状态", "value": "完成", "help": f"第 {initial_index + 1}/{len(frames)} 层", "accent": "#17864b"},
 ])
-
-with st.expander("高级信息：当前序列摘要", expanded=False):
-    st.json({
-        "cbct_shape": cbct_info["shape"],
-        "ct_shape": ct_info["shape"],
-        "middle_slice_metrics": stats,
-    })

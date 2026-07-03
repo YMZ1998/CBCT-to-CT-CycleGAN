@@ -4,7 +4,6 @@ import pandas as pd
 import streamlit as st
 
 from training_platform.core import jobs
-from training_platform.core.commands import quote_command
 from training_platform.core.datasets import scan_datasets
 from training_platform.core.onnx_export import build_export_job
 from training_platform.core.preview import generate_run_preview
@@ -80,8 +79,6 @@ if preview_dir.exists():
 section_header("ONNX 导出", "将 netG_A2B.pth 导出为安装端可使用的 ONNX 模型。")
 export_device = st.selectbox("导出设备", ["cpu", "auto", "cuda"], index=0)
 command, output_path = build_export_job(experiment, conda_env="MIR", device=export_device)
-with st.expander("高级信息：导出命令", expanded=False):
-    st.code(quote_command(command), language="powershell")
 if st.button("开始 ONNX 导出", type="primary"):
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)

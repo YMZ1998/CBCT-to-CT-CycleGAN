@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from training_platform.core import jobs
-from training_platform.core.commands import build_prepare_command, quote_command
+from training_platform.core.commands import build_prepare_command
 from training_platform.core.datasets import make_qc_preview, scan_datasets
 from training_platform.core.paths import WORKSPACE_RUNS, display_path, ensure_workspace
 from training_platform.core.schemas import make_id, slugify
@@ -73,13 +73,9 @@ if datasets:
     with col_b:
         preview_path = st.session_state.get("dataset_preview_path")
         if preview_path and Path(preview_path).exists():
-            st.image(preview_path, caption=display_path(preview_path), width="stretch")
-            st.json(st.session_state.get("dataset_preview_info", {}))
+            st.image(preview_path, width="stretch")
         else:
             callout("点击生成质检预览后，可查看配对 A/B 切片。")
-
-    with st.expander("高级信息：数据集元数据", expanded=False):
-        st.json(selected.get("metadata", {}))
 
 section_header("预处理 synthRAD Task2", "从原始病例目录创建隔离的平台数据集。")
 with st.form("preprocess_form"):
@@ -113,8 +109,6 @@ with st.form("preprocess_form"):
         "overwrite": overwrite,
     }
     command = build_prepare_command(config)
-    with st.expander("高级信息：预处理命令", expanded=False):
-        st.code(quote_command(command), language="powershell")
     submitted = st.form_submit_button("开始预处理", type="primary")
 
 if submitted:

@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 import pandas as pd
 import streamlit as st
 
@@ -79,9 +76,6 @@ if selected_job.get("status") in {"starting", "running", "stopping"}:
         except Exception as exc:
             st.error(str(exc))
 
-with st.expander("高级信息：任务命令", expanded=False):
-    st.code(" ".join(map(str, selected_job.get("command", []))), language="powershell")
-
 log_path = selected_job.get("log_path")
 if log_path:
     section_header("训练指标", "从训练输出中解析出的进度和 loss。")
@@ -93,12 +87,3 @@ if log_path:
         st.line_chart(df.set_index("epoch")[["loss"]])
     else:
         callout("暂未解析到训练指标。")
-
-    with st.expander("高级信息：日志尾部", expanded=False):
-        st.code(jobs.tail_log(log_path), language="text")
-
-    run_dir = Path(selected_job["run_dir"])
-    metrics_path = run_dir / "metrics.jsonl"
-    if metrics_path.exists():
-        with st.expander("高级信息：metrics.jsonl", expanded=False):
-            st.code(metrics_path.read_text(encoding="utf-8", errors="replace"), language="json")

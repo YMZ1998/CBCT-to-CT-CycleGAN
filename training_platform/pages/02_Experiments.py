@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from training_platform.core import jobs
-from training_platform.core.commands import build_train_command, quote_command
+from training_platform.core.commands import build_train_command
 from training_platform.core.datasets import scan_datasets
 from training_platform.core.paths import WORKSPACE_RUNS, ensure_workspace
 from training_platform.core.schemas import experiment_record, make_id, slugify
@@ -109,8 +109,6 @@ with st.form("experiment_form"):
         "resume": resume,
     }
     command = build_train_command(config, dataset)
-    with st.expander("高级信息：训练命令", expanded=False):
-        st.code(quote_command(command), language="powershell")
     submitted = st.form_submit_button("开始训练", type="primary")
 
 if submitted:
