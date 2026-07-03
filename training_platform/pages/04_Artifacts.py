@@ -17,10 +17,7 @@ jobs.refresh_jobs()
 datasets = scan_datasets(update_registry=True)
 state = load_state()
 
-page_header(
-    "模型产物",
-    "管理训练 checkpoint、预览图和 ONNX 导出文件。",
-)
+page_header("模型产物")
 
 experiments = state["experiments"]
 if not experiments:
@@ -31,7 +28,7 @@ run_id = st.selectbox("实验", sorted(experiments.keys(), reverse=True))
 experiment = experiments[run_id]
 run_dir = Path(experiment["run_dir"])
 
-section_header("Checkpoint", "当前实验生成的模型权重文件。")
+section_header("模型文件")
 checkpoint_names = ["latest.pth", "netG_A2B.pth", "netG_B2A.pth", "netD_A.pth", "netD_B.pth"]
 artifact_labels = {
     "latest.pth": "最新模型",
@@ -57,9 +54,9 @@ for name in checkpoint_names:
     })
 metric_cards([
     {"label": "实验", "value": run_id[:18], "help": "当前选择", "accent": "#2563eb"},
-    {"label": "权重文件", "value": sum(1 for row in rows if row["exists"]), "help": "可用 checkpoint", "accent": "#0f9f95"},
+    {"label": "模型文件", "value": sum(1 for row in rows if row["exists"]), "help": "可用模型", "accent": "#0f9f95"},
     {"label": "预览图", "value": len(list((run_dir / "preview").glob("*.png"))) if (run_dir / "preview").exists() else 0, "help": "生成样例", "accent": "#7c3aed"},
-    {"label": "ONNX", "value": len(list((run_dir / "export").glob("*.onnx"))) if (run_dir / "export").exists() else 0, "help": "导出文件", "accent": "#b54708"},
+    {"label": "导出模型", "value": len(list((run_dir / "export").glob("*.onnx"))) if (run_dir / "export").exists() else 0, "help": "可用文件", "accent": "#b54708"},
 ])
 
 for row in rows:
@@ -73,7 +70,7 @@ with st.expander("产物诊断"):
 dataset_id = experiment["config"].get("dataset_id")
 dataset = next((item for item in datasets if item["id"] == dataset_id), None)
 
-section_header("模型预览", "生成 real_A、fake_B、real_B 对照图，便于快速检查训练效果。")
+section_header("模型预览")
 if dataset is None:
     st.warning("未找到该实验对应的数据集记录，请先刷新数据管理页面。")
 else:
@@ -96,10 +93,10 @@ if preview_dir.exists():
     else:
         callout("暂无预览图。")
 
-section_header("ONNX 导出", "将 netG_A2B.pth 导出为安装端可使用的 ONNX 模型。")
+section_header("模型导出")
 export_device = st.selectbox("导出设备", ["cpu", "auto", "cuda"], index=0)
 command, output_path = build_export_job(experiment, conda_env="MIR", device=export_device)
-if st.button("开始 ONNX 导出", type="primary"):
+if st.button("开始导出", type="primary"):
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         job = jobs.start_job(
@@ -111,7 +108,7 @@ if st.button("开始 ONNX 导出", type="primary"):
             metadata={"run_id": run_id, "output_path": str(output_path)},
             job_id=f"onnx-{run_id}",
         )
-        st.success(f"ONNX 导出任务已启动：{job['id']}")
+        st.success(f"模型导出任务已启动：{job['id']}")
     except Exception as exc:
         st.error(str(exc))
 
@@ -119,7 +116,7 @@ export_dir = run_dir / "export"
 if export_dir.exists():
     onnx_files = sorted(export_dir.glob("*.onnx"))
     if onnx_files:
-        st.markdown("### 已导出 ONNX")
+        st.markdown("### 已导出模型")
         onnx_rows = [{
             "模型文件": path.name,
             "大小 MB": round(path.stat().st_size / 1024 / 1024, 2),

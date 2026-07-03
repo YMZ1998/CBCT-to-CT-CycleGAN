@@ -24,6 +24,18 @@ class ArtifactsPageTests(unittest.TestCase):
         self.assertIn("st.expander(\"ONNX 诊断\")", source)
         self.assertNotIn('"path": str(path)', source)
 
+    def test_artifacts_default_copy_uses_product_language(self):
+        source = ARTIFACTS_PAGE.read_text(encoding="utf-8")
+
+        self.assertIn('page_header("模型产物")', source)
+        self.assertIn('section_header("模型文件")', source)
+        self.assertIn('section_header("模型导出")', source)
+        self.assertIn('st.button("开始导出"', source)
+        self.assertIn('st.markdown("### 已导出模型")', source)
+        self.assertNotIn('section_header("Checkpoint"', source)
+        self.assertNotIn('section_header("ONNX 导出"', source)
+        self.assertNotIn('page_header(\\n    "模型产物",', source)
+
 
 if __name__ == "__main__":
     unittest.main()
