@@ -1,7 +1,3 @@
-import json
-import hashlib
-import base64
-import shutil
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -13,6 +9,7 @@ import streamlit.components.v1 as components
 from training_platform.core.paths import PROJECT_ROOT, ensure_workspace
 from training_platform.core.ui import callout, configure_page, render_shell, section_header
 from training_platform.core.viewer_payload import build_canvas_payload
+from training_platform.core.viewer_static import write_viewer_payload
 
 
 DEMO_CBCT_PATH = PROJECT_ROOT / "installer" / "result" / "origin_cbct.nii.gz"
@@ -60,72 +57,15 @@ def _canvas_payload(cbct_path, ct_path, cbct_stamp, ct_stamp, render_version):
     )
 
 
-def _cleanup_viewer_payloads(active_signature, keep=VIEWER_PAYLOAD_KEEP):
-    if not VIEWER_PAYLOAD_ROOT.exists():
-        return
-
-    for legacy_file in VIEWER_PAYLOAD_ROOT.glob("compare_*.json"):
-        legacy_file.unlink(missing_ok=True)
-
-    for tmp_dir in VIEWER_PAYLOAD_ROOT.glob(".*.tmp"):
-        if tmp_dir.is_dir():
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-
-    payload_dirs = [
-        path
-        for path in VIEWER_PAYLOAD_ROOT.iterdir()
-        if path.is_dir() and not path.name.startswith(".") and (path / "meta.json").exists()
-    ]
-    payload_dirs.sort(key=lambda path: path.stat().st_mtime, reverse=True)
-    protected = {active_signature}
-    protected.update(path.name for path in payload_dirs[: max(keep, 1)])
-    for payload_dir in payload_dirs:
-        if payload_dir.name not in protected:
-            shutil.rmtree(payload_dir, ignore_errors=True)
-
-
 def _payload_static_url(payload, cbct_stamp, ct_stamp):
-    signature = hashlib.sha1(
-        f"{cbct_stamp}:{ct_stamp}:{VIEWER_RENDER_VERSION}:{payload['shape']}".encode("utf-8")
-    ).hexdigest()[:16]
-    payload_dir = VIEWER_PAYLOAD_ROOT / signature
-    meta_path = payload_dir / "meta.json"
-    cbct_path = payload_dir / "cbct.i16"
-    ct_path = payload_dir / "ct.i16"
-    if not meta_path.exists() or not cbct_path.exists() or not ct_path.exists():
-        VIEWER_PAYLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-        tmp_dir = VIEWER_PAYLOAD_ROOT / f".{signature}.tmp"
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-
-        cbct_tmp = tmp_dir / "cbct.i16"
-        ct_tmp = tmp_dir / "ct.i16"
-        meta_tmp = tmp_dir / "meta.json"
-        cbct_bytes = base64.b64decode(payload["cbct"])
-        ct_bytes = base64.b64decode(payload["ct"])
-        cbct_tmp.write_bytes(cbct_bytes)
-        ct_tmp.write_bytes(ct_bytes)
-        metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
-        metadata["cbctUrl"] = f"/app/static/viewer_payloads/{signature}/cbct.i16"
-        metadata["ctUrl"] = f"/app/static/viewer_payloads/{signature}/ct.i16"
-        metadata["binary"] = {
-            "dtype": "int16-le",
-            "voxels": int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"]),
-            "cbctBytes": len(cbct_bytes),
-            "ctBytes": len(ct_bytes),
-        }
-        meta_tmp.write_text(json.dumps(metadata, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-
-        if payload_dir.exists():
-            for child in payload_dir.iterdir():
-                child.unlink()
-        else:
-            payload_dir.mkdir(parents=True, exist_ok=True)
-        cbct_tmp.replace(cbct_path)
-        ct_tmp.replace(ct_path)
-        meta_tmp.replace(meta_path)
-        tmp_dir.rmdir()
-    _cleanup_viewer_payloads(signature)
-    return f"/app/static/viewer_payloads/{signature}/meta.json"
+    return write_viewer_payload(
+        payload,
+        cbct_stamp,
+        ct_stamp,
+        VIEWER_PAYLOAD_ROOT,
+        VIEWER_RENDER_VERSION,
+        keep=VIEWER_PAYLOAD_KEEP,
+    )
 
 
 def _viewer_component(payload_url, initial_index):

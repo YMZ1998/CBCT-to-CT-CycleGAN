@@ -1,0 +1,88 @@
+import base64
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+
+DEFAULT_URL_PREFIX = "/app/static/viewer_payloads"
+DEFAULT_KEEP = 3
+
+
+def viewer_payload_signature(cbct_stamp, ct_stamp, render_version, shape):
+    value = f"{cbct_stamp}:{ct_stamp}:{render_version}:{shape}"
+    return hashlib.sha1(value.encode("utf-8")).hexdigest()[:16]
+
+
+def cleanup_viewer_payloads(payload_root, active_signature, keep=DEFAULT_KEEP):
+    payload_root = Path(payload_root)
+    if not payload_root.exists():
+        return
+
+    for legacy_file in payload_root.glob("compare_*.json"):
+        legacy_file.unlink(missing_ok=True)
+
+    for tmp_dir in payload_root.glob(".*.tmp"):
+        if tmp_dir.is_dir():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    payload_dirs = [
+        path
+        for path in payload_root.iterdir()
+        if path.is_dir() and not path.name.startswith(".") and (path / "meta.json").exists()
+    ]
+    payload_dirs.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+
+    protected = {active_signature}
+    protected.update(path.name for path in payload_dirs[: max(int(keep), 1)])
+    for payload_dir in payload_dirs:
+        if payload_dir.name not in protected:
+            shutil.rmtree(payload_dir, ignore_errors=True)
+
+
+def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_version, url_prefix=DEFAULT_URL_PREFIX, keep=DEFAULT_KEEP):
+    payload_root = Path(payload_root)
+    signature = viewer_payload_signature(cbct_stamp, ct_stamp, render_version, payload["shape"])
+    payload_dir = payload_root / signature
+    meta_path = payload_dir / "meta.json"
+    cbct_path = payload_dir / "cbct.i16"
+    ct_path = payload_dir / "ct.i16"
+
+    if not meta_path.exists() or not cbct_path.exists() or not ct_path.exists():
+        payload_root.mkdir(parents=True, exist_ok=True)
+        tmp_dir = payload_root / f".{signature}.tmp"
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+
+        cbct_bytes = base64.b64decode(payload["cbct"])
+        ct_bytes = base64.b64decode(payload["ct"])
+        metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
+        voxels = int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"])
+        prefix = str(url_prefix).rstrip("/")
+        metadata["cbctUrl"] = f"{prefix}/{signature}/cbct.i16"
+        metadata["ctUrl"] = f"{prefix}/{signature}/ct.i16"
+        metadata["binary"] = {
+            "dtype": "int16-le",
+            "voxels": voxels,
+            "cbctBytes": len(cbct_bytes),
+            "ctBytes": len(ct_bytes),
+        }
+
+        (tmp_dir / "cbct.i16").write_bytes(cbct_bytes)
+        (tmp_dir / "ct.i16").write_bytes(ct_bytes)
+        (tmp_dir / "meta.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+
+        if payload_dir.exists():
+            shutil.rmtree(payload_dir, ignore_errors=True)
+        payload_dir.mkdir(parents=True, exist_ok=True)
+        (tmp_dir / "cbct.i16").replace(cbct_path)
+        (tmp_dir / "ct.i16").replace(ct_path)
+        (tmp_dir / "meta.json").replace(meta_path)
+        tmp_dir.rmdir()
+
+    cleanup_viewer_payloads(payload_root, signature, keep=keep)
+    return f"{str(url_prefix).rstrip('/')}/{signature}/meta.json"
