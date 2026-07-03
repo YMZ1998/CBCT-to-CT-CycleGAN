@@ -140,6 +140,20 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_caches_panel_pixels_between_view_transforms(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "const imageCache =",
+            "function imageCacheKey",
+            "function ensurePanelImage",
+            "cached.key !== key",
+            "offscreenContexts[panel].putImageData(makeImageData(kind), 0, 0)",
+            "ensurePanelImage(panel, kind)",
+        ):
+            self.assertIn(token, source)
+        self.assertNotIn("const image = makeImageData(kind);", source)
+
 
 if __name__ == "__main__":
     unittest.main()

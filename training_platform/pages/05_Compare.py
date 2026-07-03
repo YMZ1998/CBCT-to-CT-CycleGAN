@@ -401,6 +401,7 @@ def _viewer_component(payload_url, initial_index):
           return canvas;
         });
         const offscreenContexts = offscreen.map((canvas) => canvas.getContext("2d", { willReadFrequently: false }));
+        const imageCache = [0, 1, 2].map(() => ({ key: null }));
         const drawBoxes = [{}, {}, {}];
         const viewStates = [0, 1, 2].map(() => ({ scale: 1, offsetX: 0, offsetY: 0 }));
 
@@ -503,6 +504,27 @@ def _viewer_component(payload_url, initial_index):
             out[j + 3] = 255;
           }
           return image;
+        }
+
+        function imageCacheKey(kind) {
+          return [
+            kind,
+            state.slice,
+            Math.round(state.wl * 10) / 10,
+            Math.round(state.ww * 10) / 10,
+            Math.round(state.heatMax * 10) / 10,
+            Math.round(state.alpha * 100) / 100,
+            state.invert ? 1 : 0,
+          ].join("|");
+        }
+
+        function ensurePanelImage(panel, kind) {
+          const key = imageCacheKey(kind);
+          const cached = imageCache[panel];
+          if (cached.key !== key) {
+            offscreenContexts[panel].putImageData(makeImageData(kind), 0, 0);
+            cached.key = key;
+          }
         }
 
         function resizeCanvas(canvas) {
@@ -719,8 +741,7 @@ def _viewer_component(payload_url, initial_index):
           resizeCanvas(canvas);
           const ctx = contexts[panel];
           const kind = panelKind(panel);
-          const image = makeImageData(kind);
-          offscreenContexts[panel].putImageData(image, 0, 0);
+          ensurePanelImage(panel, kind);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.fillStyle = "#050a11";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
