@@ -61,6 +61,17 @@ class ViewerStaticPayloadTests(unittest.TestCase):
             self.assertEqual((payload_dir / "cbct.i16").stat().st_size, 8)
             np.testing.assert_array_equal(np.frombuffer((payload_dir / "cbct.i16").read_bytes(), dtype="<i2"), [1, 2, 3, 4])
 
+    def test_write_payload_cleans_tmp_dir_after_invalid_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = _payload()
+            payload["cbct"] = "not-valid-base64"
+
+            with self.assertRaises(Exception):
+                write_viewer_payload(payload, 11, 22, root, render_version=8, url_prefix="/static-test")
+
+            self.assertEqual(list(root.glob(".*.tmp")), [])
+
     def test_cleanup_removes_legacy_tmp_and_stale_payloads(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

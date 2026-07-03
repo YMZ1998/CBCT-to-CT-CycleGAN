@@ -84,35 +84,38 @@ def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_ver
             shutil.rmtree(tmp_dir, ignore_errors=True)
         tmp_dir.mkdir(parents=True, exist_ok=True)
 
-        cbct_bytes = base64.b64decode(payload["cbct"])
-        ct_bytes = base64.b64decode(payload["ct"])
-        metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
-        voxels = int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"])
-        prefix = str(url_prefix).rstrip("/")
-        metadata["schemaVersion"] = PAYLOAD_SCHEMA_VERSION
-        metadata["cbctUrl"] = f"{prefix}/{signature}/cbct.i16"
-        metadata["ctUrl"] = f"{prefix}/{signature}/ct.i16"
-        metadata["binary"] = {
-            "dtype": "int16-le",
-            "voxels": voxels,
-            "cbctBytes": len(cbct_bytes),
-            "ctBytes": len(ct_bytes),
-        }
+        try:
+            cbct_bytes = base64.b64decode(payload["cbct"], validate=True)
+            ct_bytes = base64.b64decode(payload["ct"], validate=True)
+            metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
+            voxels = int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"])
+            prefix = str(url_prefix).rstrip("/")
+            metadata["schemaVersion"] = PAYLOAD_SCHEMA_VERSION
+            metadata["cbctUrl"] = f"{prefix}/{signature}/cbct.i16"
+            metadata["ctUrl"] = f"{prefix}/{signature}/ct.i16"
+            metadata["binary"] = {
+                "dtype": "int16-le",
+                "voxels": voxels,
+                "cbctBytes": len(cbct_bytes),
+                "ctBytes": len(ct_bytes),
+            }
 
-        (tmp_dir / "cbct.i16").write_bytes(cbct_bytes)
-        (tmp_dir / "ct.i16").write_bytes(ct_bytes)
-        (tmp_dir / "meta.json").write_text(
-            json.dumps(metadata, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
+            (tmp_dir / "cbct.i16").write_bytes(cbct_bytes)
+            (tmp_dir / "ct.i16").write_bytes(ct_bytes)
+            (tmp_dir / "meta.json").write_text(
+                json.dumps(metadata, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
 
-        if payload_dir.exists():
-            shutil.rmtree(payload_dir, ignore_errors=True)
-        payload_dir.mkdir(parents=True, exist_ok=True)
-        (tmp_dir / "cbct.i16").replace(cbct_path)
-        (tmp_dir / "ct.i16").replace(ct_path)
-        (tmp_dir / "meta.json").replace(meta_path)
-        tmp_dir.rmdir()
+            if payload_dir.exists():
+                shutil.rmtree(payload_dir, ignore_errors=True)
+            payload_dir.mkdir(parents=True, exist_ok=True)
+            (tmp_dir / "cbct.i16").replace(cbct_path)
+            (tmp_dir / "ct.i16").replace(ct_path)
+            (tmp_dir / "meta.json").replace(meta_path)
+        finally:
+            if tmp_dir.exists():
+                shutil.rmtree(tmp_dir, ignore_errors=True)
 
     cleanup_viewer_payloads(payload_root, signature, keep=keep)
     return f"{str(url_prefix).rstrip('/')}/{signature}/meta.json"
