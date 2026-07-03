@@ -281,6 +281,7 @@ def _viewer_component(payload_url, initial_index):
           <button class="tool" data-tool="window" type="button">窗位</button>
           <button class="tool" data-tool="line" type="button">长度</button>
           <button class="tool" data-tool="roi" type="button">ROI</button>
+          <button id="undoMeasure" type="button">撤销</button>
           <button id="clearMeasure" type="button">清除</button>
         </div>
         <div class="group">
@@ -777,9 +778,18 @@ def _viewer_component(payload_url, initial_index):
             status = roiStats(measure.start, measure.end);
           }
           measure.label = label;
+          measure.status = status;
           document.getElementById("measureStatus").textContent = status;
           state.measurements.push(measure);
           state.draft = null;
+        }
+
+        function undoMeasurement() {
+          state.measurements.pop();
+          state.draft = null;
+          const last = state.measurements[state.measurements.length - 1];
+          document.getElementById("measureStatus").textContent = last ? (last.status || last.label || "-") : "-";
+          renderAll();
         }
 
         function updateCursor(point) {
@@ -864,6 +874,7 @@ def _viewer_component(payload_url, initial_index):
         document.getElementById("zoomOut").addEventListener("click", () => zoom(state.activePanel, 1 / 1.2));
         document.getElementById("fit").addEventListener("click", () => resetView(state.activePanel, false));
         document.getElementById("actualSize").addEventListener("click", () => resetView(state.activePanel, true));
+        document.getElementById("undoMeasure").addEventListener("click", undoMeasurement);
         document.getElementById("clearMeasure").addEventListener("click", () => {
           state.measurements = [];
           state.draft = null;
@@ -944,6 +955,7 @@ def _viewer_component(payload_url, initial_index):
           if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(state.activePanel, 1.2); }
           if (event.key === "-") { event.preventDefault(); zoom(state.activePanel, 1 / 1.2); }
           if (event.key === "0") { event.preventDefault(); resetView(state.activePanel, false); }
+          if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); undoMeasurement(); }
           if (event.key.toLowerCase() === "w") { event.preventDefault(); setTool("window"); }
           if (event.key.toLowerCase() === "p") { event.preventDefault(); setTool("pan"); }
           if (event.key.toLowerCase() === "l") { event.preventDefault(); setTool("line"); }

@@ -44,6 +44,19 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_can_undo_last_measurement(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            'id="undoMeasure"',
+            "function undoMeasurement",
+            "state.measurements.pop()",
+            'document.getElementById("undoMeasure").addEventListener("click", undoMeasurement)',
+            'event.key === "Backspace"',
+            'event.key === "Delete"',
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()
