@@ -32,6 +32,18 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_draws_measurement_labels_on_canvas(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "function measurementLabel",
+            "function drawMeasurementLabel",
+            "drawMeasurementLabel(ctx, label",
+            "measure.label = label",
+            "document.getElementById(\"measureStatus\").textContent = status",
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()

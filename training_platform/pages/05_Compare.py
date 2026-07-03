@@ -553,11 +553,53 @@ def _viewer_component(payload_url, initial_index):
           ctx.restore();
         }
 
+        function lineLengthMm(measure) {
+          const dx = (measure.end.x - measure.start.x) * spacing.x;
+          const dy = (measure.end.y - measure.start.y) * spacing.y;
+          return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function measurementLabel(measure) {
+          if (!measure) return "";
+          if (measure.type === "line") return `${fmt(lineLengthMm(measure), 2)} mm`;
+          if (measure.type === "roi") {
+            const cols = Math.abs(measure.end.x - measure.start.x) + 1;
+            const rows = Math.abs(measure.end.y - measure.start.y) + 1;
+            return `ROI ${cols}x${rows}`;
+          }
+          return "";
+        }
+
+        function drawMeasurementLabel(ctx, label, x, y, draft = false) {
+          if (!label) return;
+          ctx.save();
+          ctx.font = "bold 13px Segoe UI, Arial";
+          const paddingX = 7;
+          const paddingY = 4;
+          const metrics = ctx.measureText(label);
+          const w = metrics.width + paddingX * 2;
+          const h = 22;
+          const left = clamp(x + 8, 4, ctx.canvas.width - w - 4);
+          const top = clamp(y - h - 8, 4, ctx.canvas.height - h - 4);
+          ctx.fillStyle = draft ? "rgba(120,53,15,0.88)" : "rgba(7,18,33,0.86)";
+          ctx.strokeStyle = draft ? "rgba(251,191,36,0.9)" : "rgba(148,221,255,0.9)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(left, top, w, h, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#f8fbff";
+          ctx.fillText(label, left + paddingX, top + h - paddingY - 3);
+          ctx.restore();
+        }
+
         function drawMeasurement(ctx, panel, measure, draft = false) {
           if (!measure || measure.slice !== state.slice) return;
           const box = drawBoxes[panel];
           const sx = (pt) => box.x + (pt.x + 0.5) / width * box.w;
           const sy = (pt) => box.y + (pt.y + 0.5) / height * box.h;
+          let labelX = sx(measure.end);
+          let labelY = sy(measure.end);
           ctx.save();
           ctx.strokeStyle = draft ? "#f59e0b" : "#4ade80";
           ctx.fillStyle = ctx.strokeStyle;
@@ -567,13 +609,19 @@ def _viewer_component(payload_url, initial_index):
             ctx.moveTo(sx(measure.start), sy(measure.start));
             ctx.lineTo(sx(measure.end), sy(measure.end));
             ctx.stroke();
+            labelX = (sx(measure.start) + sx(measure.end)) / 2;
+            labelY = (sy(measure.start) + sy(measure.end)) / 2;
           } else if (measure.type === "roi") {
             const x = Math.min(sx(measure.start), sx(measure.end));
             const y = Math.min(sy(measure.start), sy(measure.end));
             const w = Math.abs(sx(measure.end) - sx(measure.start));
             const h = Math.abs(sy(measure.end) - sy(measure.start));
             ctx.strokeRect(x, y, w, h);
+            labelX = x;
+            labelY = y;
           }
+          const label = measure.label || measurementLabel(measure);
+          drawMeasurementLabel(ctx, label, labelX, labelY, draft);
           ctx.restore();
         }
 
@@ -721,13 +769,15 @@ def _viewer_component(payload_url, initial_index):
 
         function finalizeMeasure(measure) {
           if (!measure) return;
+          const label = measurementLabel(measure);
+          let status = label;
           if (measure.type === "line") {
-            const dx = (measure.end.x - measure.start.x) * spacing.x;
-            const dy = (measure.end.y - measure.start.y) * spacing.y;
-            document.getElementById("measureStatus").textContent = `长度 ${fmt(Math.sqrt(dx * dx + dy * dy), 2)} mm`;
+            status = `长度 ${label}`;
           } else if (measure.type === "roi") {
-            document.getElementById("measureStatus").textContent = roiStats(measure.start, measure.end);
+            status = roiStats(measure.start, measure.end);
           }
+          measure.label = label;
+          document.getElementById("measureStatus").textContent = status;
           state.measurements.push(measure);
           state.draft = null;
         }
