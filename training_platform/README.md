@@ -21,7 +21,8 @@ powershell -ExecutionPolicy Bypass -File training_platform/start_platform.ps1
 Alternative direct command:
 
 ```powershell
-conda run -n MIR python -m streamlit run training_platform/app.py
+cd training_platform
+conda run -n MIR python -m streamlit run app.py
 ```
 
 ## Design

@@ -9,11 +9,11 @@ $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..")
-$AppPath = Join-Path $ProjectRoot "training_platform\app.py"
-$RequirementsPath = Join-Path $ProjectRoot "training_platform\requirements.txt"
+$AppPath = Join-Path $ScriptDir "app.py"
+$RequirementsPath = Join-Path $ScriptDir "requirements.txt"
 
-Set-Location $ProjectRoot
-$env:PYTHONPATH = "$ProjectRoot;$env:PYTHONPATH"
+Set-Location $ScriptDir
+$env:PYTHONPATH = "$ProjectRoot;$ScriptDir;$env:PYTHONPATH"
 
 function Find-EnvPython {
     param([string]$EnvName)
@@ -42,6 +42,7 @@ if (-not $EnvPython) {
 }
 
 Write-Host "Project root: $ProjectRoot"
+Write-Host "Platform dir: $ScriptDir"
 Write-Host "Conda env:    $CondaEnv"
 Write-Host "Port:         $Port"
 if ($EnvPython) {

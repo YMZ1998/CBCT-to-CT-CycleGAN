@@ -1,4 +1,5 @@
 import json
+import hashlib
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -17,6 +18,8 @@ DEMO_CT_PATH = PROJECT_ROOT / "installer" / "result" / "predict.nii.gz"
 VIEWER_RENDER_VERSION = 7
 DEFAULT_WINDOW_MIN = -1350.0
 DEFAULT_WINDOW_MAX = 150.0
+STATIC_ROOT = PROJECT_ROOT / "training_platform" / "static"
+VIEWER_PAYLOAD_ROOT = STATIC_ROOT / "viewer_payloads"
 
 
 def _file_stamp(path):
@@ -54,8 +57,21 @@ def _canvas_payload(cbct_path, ct_path, cbct_stamp, ct_stamp, render_version):
     )
 
 
-def _viewer_component(payload, initial_index):
-    payload_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+def _payload_static_url(payload, cbct_stamp, ct_stamp):
+    signature = hashlib.sha1(
+        f"{cbct_stamp}:{ct_stamp}:{VIEWER_RENDER_VERSION}:{payload['shape']}".encode("utf-8")
+    ).hexdigest()[:16]
+    file_name = f"compare_{signature}.json"
+    output_path = VIEWER_PAYLOAD_ROOT / file_name
+    if not output_path.exists():
+        VIEWER_PAYLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+        tmp_path = output_path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        tmp_path.replace(output_path)
+    return f"/app/static/viewer_payloads/{file_name}"
+
+
+def _viewer_component(payload_url, initial_index):
     template = r"""
     <style>
       html, body {
@@ -223,6 +239,17 @@ def _viewer_component(payload, initial_index):
       }
       canvas.pan-mode { cursor: grab; }
       canvas.dragging { cursor: grabbing; }
+      .loading {
+        min-height: 560px;
+        display: grid;
+        place-items: center;
+        color: #667589;
+        background: #ffffff;
+        border: 1px solid #d7e2ee;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 820;
+      }
       @media (max-width: 1200px) {
         .grid,
         .grid.dual {
@@ -236,6 +263,7 @@ def _viewer_component(payload, initial_index):
       }
     </style>
     <div class="viewer" id="viewer" tabindex="0">
+      <div class="loading" id="loading">影像加载中</div>
       <div class="toolbar">
         <div class="group">
           <span class="label">切层</span>
@@ -310,8 +338,20 @@ def _viewer_component(payload, initial_index):
       </div>
     </div>
     <script>
-      (() => {
-        const payload = __PAYLOAD__;
+      (async () => {
+        let payload;
+        try {
+          const response = await fetch("__PAYLOAD_URL__", { cache: "force-cache" });
+          if (!response.ok) throw new Error(`Payload request failed: ${response.status}`);
+          payload = await response.json();
+          document.getElementById("loading").remove();
+        } catch (error) {
+          const loading = document.getElementById("loading");
+          loading.textContent = "影像加载失败";
+          loading.title = error.message;
+          console.error(error);
+          return;
+        }
         const initialSlice = __INITIAL__;
         const width = payload.shape.width;
         const height = payload.shape.height;
@@ -356,6 +396,7 @@ def _viewer_component(payload, initial_index):
           draft: null,
           cineTimer: null,
         };
+        let renderFrame = null;
 
         const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
         const sliceOffset = () => state.slice * sliceSize;
@@ -544,12 +585,28 @@ def _viewer_component(payload, initial_index):
           canvases.forEach((canvas) => canvas.classList.toggle("pan-mode", state.tool === "pan"));
         }
 
-        function renderAll() {
+        function renderImmediate() {
           updateControls();
           updateMetrics();
           drawPanel(0);
           drawPanel(1);
           drawPanel(2);
+        }
+
+        function renderAll() {
+          if (renderFrame !== null) return;
+          renderFrame = requestAnimationFrame(() => {
+            renderFrame = null;
+            renderImmediate();
+          });
+        }
+
+        function renderNow() {
+          if (renderFrame !== null) {
+            cancelAnimationFrame(renderFrame);
+            renderFrame = null;
+          }
+          renderImmediate();
         }
 
         function stepSlice(delta) {
@@ -633,6 +690,7 @@ def _viewer_component(payload, initial_index):
         }
 
         function exportCurrent() {
+          renderNow();
           const canvas = document.createElement("canvas");
           canvas.width = 1800;
           canvas.height = 620;
@@ -777,12 +835,12 @@ def _viewer_component(payload, initial_index):
           if (event.key.toLowerCase() === "r") { event.preventDefault(); setTool("roi"); }
         });
         window.addEventListener("resize", renderAll);
-        renderAll();
+        renderNow();
       })();
     </script>
     """
     html = (
-        template.replace("__PAYLOAD__", payload_json)
+        template.replace("__PAYLOAD_URL__", payload_url)
         .replace("__INITIAL__", str(initial_index))
         .replace("__ICON__", _viewer_icon())
     )
@@ -849,6 +907,7 @@ if cbct_info["shape"] != ct_info["shape"]:
     st.warning("当前序列尺寸不一致。")
 
 payload = _canvas_payload(str(DEMO_CBCT_PATH), str(DEMO_CT_PATH), cbct_stamp, ct_stamp, VIEWER_RENDER_VERSION)
+payload_url = _payload_static_url(payload, cbct_stamp, ct_stamp)
 initial_index = int(payload["shape"]["slices"] // 2)
 volume_stats = payload["volumeStats"]
 
@@ -866,4 +925,4 @@ _compact_detail_strip(
 )
 
 section_header("影像对比")
-_viewer_component(payload, initial_index)
+_viewer_component(payload_url, initial_index)
