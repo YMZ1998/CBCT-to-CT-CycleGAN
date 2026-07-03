@@ -81,7 +81,7 @@ def configure_page(title):
         .block-container {
             max-width: none;
             width: 100%;
-            padding: 0.45rem 0.58rem 1.15rem 0.58rem;
+            padding: 0.35rem 0.5rem 0.9rem 0.5rem;
         }
         [data-testid="stHeader"],
         [data-testid="stToolbar"],
@@ -140,9 +140,9 @@ def configure_page(title):
             margin-top: -30px;
         }
         .platform-brand {
-            margin: 0 -0.82rem 0.95rem -0.82rem;
-            height: 68px;
-            padding: 12px 18px;
+            margin: 0 -0.82rem 0.72rem -0.82rem;
+            height: 62px;
+            padding: 10px 17px;
             background: var(--platform-top);
             display: flex;
             align-items: center;
@@ -202,9 +202,9 @@ def configure_page(title):
             color: #17273d !important;
             font-size: 0.96rem;
             font-weight: 760;
-            padding: 0.62rem 0.78rem;
+            padding: 0.52rem 0.72rem;
             border-radius: 8px;
-            margin-bottom: 0.34rem;
+            margin-bottom: 0.24rem;
         }
         .platform-nav-item.active,
         .platform-nav-item:hover {
@@ -244,14 +244,14 @@ def configure_page(title):
             margin-top: -34px !important;
         }
         .platform-topbar {
-            height: 52px;
+            height: 48px;
             background: var(--platform-top);
             color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 20px;
-            margin: -0.45rem -0.58rem 0.58rem -0.58rem;
+            padding: 0 18px;
+            margin: -0.35rem -0.5rem 0.48rem -0.5rem;
             box-shadow: 0 12px 26px rgba(3, 18, 35, 0.18);
         }
         .platform-product {
@@ -306,12 +306,12 @@ def configure_page(title):
             border: 1px solid var(--platform-border);
             background: var(--platform-surface);
             border-radius: 8px;
-            padding: 14px 18px;
-            margin: 0 0 10px 0;
+            padding: 10px 14px;
+            margin: 0 0 8px 0;
             box-shadow: var(--platform-shadow);
         }
         .platform-header-title {
-            font-size: 1.55rem;
+            font-size: 1.42rem;
             line-height: 1.15;
             font-weight: 840;
             margin: 0;
@@ -321,8 +321,8 @@ def configure_page(title):
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            gap: 20px;
-            margin: 16px 0 8px 0;
+            gap: 16px;
+            margin: 12px 0 6px 0;
         }
         .platform-section h3 {
             margin: 0;
@@ -332,8 +332,8 @@ def configure_page(title):
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 13px 15px;
-            margin: 6px 0 12px 0;
+            padding: 10px 12px;
+            margin: 5px 0 9px 0;
             box-shadow: var(--platform-shadow);
         }
         .platform-subtle {
@@ -343,18 +343,18 @@ def configure_page(title):
         .platform-card-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 10px;
-            margin: 6px 0 12px 0;
+            gap: 8px;
+            margin: 5px 0 9px 0;
         }
         .platform-kpi {
             position: relative;
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 12px 15px 11px 15px;
+            padding: 9px 13px 8px 13px;
             box-shadow: var(--platform-shadow);
             overflow: hidden;
-            min-height: 82px;
+            min-height: 68px;
         }
         .platform-kpi:before {
             content: "";
@@ -370,11 +370,11 @@ def configure_page(title):
             font-size: 0.82rem;
             font-weight: 780;
             text-transform: uppercase;
-            margin-bottom: 6px;
+            margin-bottom: 4px;
         }
         .platform-kpi-value {
             color: var(--platform-ink);
-            font-size: 1.55rem;
+            font-size: 1.42rem;
             line-height: 1.1;
             font-weight: 860;
             overflow-wrap: anywhere;
@@ -382,13 +382,13 @@ def configure_page(title):
         .platform-status {
             display: inline-flex;
             align-items: center;
-            gap: 7px;
-            padding: 6px 11px;
+            gap: 6px;
+            padding: 4px 9px;
             border-radius: 999px;
             border: 1px solid color-mix(in srgb, var(--status-color) 35%, transparent);
             background: color-mix(in srgb, var(--status-color) 10%, white);
             color: var(--status-color);
-            font-size: 0.88rem;
+            font-size: 0.84rem;
             font-weight: 780;
         }
         .platform-status-dot {
@@ -402,9 +402,9 @@ def configure_page(title):
             border: 1px solid var(--platform-border);
             border-left: 4px solid var(--platform-accent);
             border-radius: 8px;
-            padding: 11px 12px;
+            padding: 9px 11px;
             color: var(--platform-muted);
-            margin: 6px 0 10px 0;
+            margin: 5px 0 8px 0;
             font-size: 0.96rem;
             line-height: 1.5;
         }
@@ -417,12 +417,12 @@ def configure_page(title):
             border-radius: 8px;
             background: var(--platform-border);
             box-shadow: var(--platform-shadow);
-            margin: 6px 0 12px 0;
+            margin: 5px 0 9px 0;
         }
         .platform-detail {
             background: #ffffff;
-            padding: 10px 12px;
-            min-height: 58px;
+            padding: 8px 10px;
+            min-height: 50px;
         }
         .platform-detail-label {
             color: var(--platform-muted);
@@ -440,13 +440,13 @@ def configure_page(title):
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
+            gap: 10px;
             background: #ffffff;
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 10px 12px;
+            padding: 8px 10px;
             box-shadow: var(--platform-shadow);
-            margin: 6px 0 12px 0;
+            margin: 5px 0 9px 0;
         }
         .platform-action-title {
             color: var(--platform-ink);
@@ -456,13 +456,13 @@ def configure_page(title):
         .platform-run-row {
             display: flex;
             justify-content: space-between;
-            gap: 20px;
+            gap: 16px;
             align-items: center;
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 12px 14px;
-            margin-bottom: 8px;
+            padding: 9px 12px;
+            margin-bottom: 6px;
             box-shadow: var(--platform-shadow);
         }
         .platform-run-main {
@@ -477,13 +477,13 @@ def configure_page(title):
             color: var(--platform-muted);
             font-size: 0.9rem;
             overflow-wrap: anywhere;
-            margin-top: 4px;
+            margin-top: 3px;
         }
         div[data-testid="stMetric"] {
             background: var(--platform-surface);
             border: 1px solid var(--platform-border);
             border-radius: 8px;
-            padding: 12px 14px;
+            padding: 9px 12px;
             box-shadow: var(--platform-shadow);
         }
         div[data-testid="stMetricLabel"] p {
@@ -504,7 +504,7 @@ def configure_page(title):
             background: #ffffff !important;
             color: var(--platform-accent) !important;
             font-weight: 760 !important;
-            min-height: 2.35rem;
+            min-height: 2.15rem;
             font-size: 0.98rem !important;
             padding-left: 1rem !important;
             padding-right: 1rem !important;
@@ -521,7 +521,7 @@ def configure_page(title):
             border-radius: 7px !important;
             border-color: var(--platform-border) !important;
             background: #ffffff !important;
-            min-height: 2.35rem;
+            min-height: 2.15rem;
             font-size: 0.98rem;
         }
         input, textarea, [data-baseweb="select"] span {
@@ -553,7 +553,7 @@ def configure_page(title):
             font-size: 0.92rem !important;
         }
         div[data-testid="stHorizontalBlock"] {
-            gap: 0.55rem !important;
+            gap: 0.42rem !important;
         }
         @media (min-width: 1600px) {
             .block-container {
@@ -572,7 +572,7 @@ def configure_page(title):
                 display: none;
             }
             .platform-header {
-                padding: 18px;
+                padding: 12px 14px;
             }
             .platform-card-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));

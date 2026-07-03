@@ -1,6 +1,9 @@
 import unittest
+from pathlib import Path
 
 from training_platform.core.ui import status_badge
+
+UI_SOURCE = Path(__file__).resolve().parents[1] / "core" / "ui.py"
 
 
 class UiTests(unittest.TestCase):
@@ -18,6 +21,15 @@ class UiTests(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertIn(label, status_badge(status))
                 self.assertNotIn(f">{status}<", status_badge(status))
+
+    def test_global_shell_uses_compact_spacing(self):
+        source = UI_SOURCE.read_text(encoding="utf-8")
+
+        self.assertIn("height: 48px;", source)
+        self.assertIn("padding: 10px 14px;", source)
+        self.assertIn("min-height: 68px;", source)
+        self.assertIn("padding: 9px 12px;", source)
+        self.assertIn("min-height: 2.15rem;", source)
 
 
 if __name__ == "__main__":
