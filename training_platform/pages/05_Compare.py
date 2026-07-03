@@ -1,5 +1,6 @@
 import json
 import hashlib
+import base64
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -61,14 +62,35 @@ def _payload_static_url(payload, cbct_stamp, ct_stamp):
     signature = hashlib.sha1(
         f"{cbct_stamp}:{ct_stamp}:{VIEWER_RENDER_VERSION}:{payload['shape']}".encode("utf-8")
     ).hexdigest()[:16]
-    file_name = f"compare_{signature}.json"
-    output_path = VIEWER_PAYLOAD_ROOT / file_name
-    if not output_path.exists():
+    payload_dir = VIEWER_PAYLOAD_ROOT / signature
+    meta_path = payload_dir / "meta.json"
+    cbct_path = payload_dir / "cbct.i16"
+    ct_path = payload_dir / "ct.i16"
+    if not meta_path.exists() or not cbct_path.exists() or not ct_path.exists():
         VIEWER_PAYLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-        tmp_path = output_path.with_suffix(".json.tmp")
-        tmp_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        tmp_path.replace(output_path)
-    return f"/app/static/viewer_payloads/{file_name}"
+        tmp_dir = VIEWER_PAYLOAD_ROOT / f".{signature}.tmp"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+
+        cbct_tmp = tmp_dir / "cbct.i16"
+        ct_tmp = tmp_dir / "ct.i16"
+        meta_tmp = tmp_dir / "meta.json"
+        cbct_tmp.write_bytes(base64.b64decode(payload["cbct"]))
+        ct_tmp.write_bytes(base64.b64decode(payload["ct"]))
+        metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
+        metadata["cbctUrl"] = f"/app/static/viewer_payloads/{signature}/cbct.i16"
+        metadata["ctUrl"] = f"/app/static/viewer_payloads/{signature}/ct.i16"
+        meta_tmp.write_text(json.dumps(metadata, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+        if payload_dir.exists():
+            for child in payload_dir.iterdir():
+                child.unlink()
+        else:
+            payload_dir.mkdir(parents=True, exist_ok=True)
+        cbct_tmp.replace(cbct_path)
+        ct_tmp.replace(ct_path)
+        meta_tmp.replace(meta_path)
+        tmp_dir.rmdir()
+    return f"/app/static/viewer_payloads/{signature}/meta.json"
 
 
 def _viewer_component(payload_url, initial_index):
@@ -340,10 +362,24 @@ def _viewer_component(payload_url, initial_index):
     <script>
       (async () => {
         let payload;
+        let cbct;
+        let ct;
         try {
           const response = await fetch("__PAYLOAD_URL__", { cache: "force-cache" });
           if (!response.ok) throw new Error(`Payload request failed: ${response.status}`);
           payload = await response.json();
+          const [cbctResponse, ctResponse] = await Promise.all([
+            fetch(payload.cbctUrl, { cache: "force-cache" }),
+            fetch(payload.ctUrl, { cache: "force-cache" }),
+          ]);
+          if (!cbctResponse.ok) throw new Error(`CBCT request failed: ${cbctResponse.status}`);
+          if (!ctResponse.ok) throw new Error(`CT request failed: ${ctResponse.status}`);
+          const [cbctBuffer, ctBuffer] = await Promise.all([
+            cbctResponse.arrayBuffer(),
+            ctResponse.arrayBuffer(),
+          ]);
+          cbct = new Int16Array(cbctBuffer);
+          ct = new Int16Array(ctBuffer);
           document.getElementById("loading").remove();
         } catch (error) {
           const loading = document.getElementById("loading");
@@ -358,16 +394,6 @@ def _viewer_component(payload_url, initial_index):
         const total = payload.shape.slices;
         const spacing = payload.spacing;
         const sliceSize = width * height;
-
-        const decodeInt16 = (encoded) => {
-          const binary = atob(encoded);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-          return new Int16Array(bytes.buffer);
-        };
-
-        const cbct = decodeInt16(payload.cbct);
-        const ct = decodeInt16(payload.ct);
         const canvases = [0, 1, 2].map((index) => document.getElementById(`canvas${index}`));
         const contexts = canvases.map((canvas) => canvas.getContext("2d", { willReadFrequently: false }));
         const offscreen = [0, 1, 2].map(() => {
