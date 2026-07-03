@@ -1,0 +1,347 @@
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from dataset import normalize
+from network.unet import ResUNetGenerator, UNetGenerator
+
+
+DEFAULT_WINDOWS = {
+    "thorax": (-800.0, 1500.0),
+    "pelvis": (-800.0, 1500.0),
+    "abdomen": (-800.0, 1500.0),
+    "brain": (-1000.0, 2000.0),
+}
+
+
+def default_window(anatomy):
+    return DEFAULT_WINDOWS.get(str(anatomy).lower(), (-800.0, 1500.0))
+
+
+def list_pairs(dataset, split):
+    dataset_path = Path(dataset["path"])
+    a_files = sorted((dataset_path / split / "A").glob("*.npy"))
+    b_files = sorted((dataset_path / split / "B").glob("*.npy"))
+    pair_count = min(len(a_files), len(b_files))
+    return a_files[:pair_count], b_files[:pair_count]
+
+
+def load_pair(dataset, split, index):
+    a_files, b_files = list_pairs(dataset, split)
+    if not a_files or not b_files:
+        raise FileNotFoundError(f"No paired .npy files found for split: {split}")
+    index = max(0, min(int(index), len(a_files) - 1))
+    a_path = a_files[index]
+    b_path = b_files[index]
+    return {
+        "index": index,
+        "a_path": a_path,
+        "b_path": b_path,
+        "a": _as_2d(np.load(a_path).astype(np.float32)),
+        "b": _as_2d(np.load(b_path).astype(np.float32)),
+    }
+
+
+def _as_2d(array):
+    array = np.asarray(array)
+    if array.ndim > 2:
+        array = np.squeeze(array)
+    if array.ndim != 2:
+        raise ValueError(f"Expected a 2D slice, got shape {array.shape}")
+    return array
+
+
+def _font(size=16, bold=False):
+    windows_fonts = Path("C:/Windows/Fonts")
+    names = (
+        [
+            windows_fonts / "msyhbd.ttc",
+            windows_fonts / "simhei.ttf",
+            windows_fonts / "arialbd.ttf",
+            "arialbd.ttf",
+        ]
+        if bold
+        else [
+            windows_fonts / "msyh.ttc",
+            windows_fonts / "simhei.ttf",
+            windows_fonts / "simsun.ttc",
+            windows_fonts / "arial.ttf",
+            "arial.ttf",
+        ]
+    )
+    for name in names:
+        try:
+            return ImageFont.truetype(str(name), size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def window_to_unit(array, window_min, window_max):
+    array = _as_2d(array).astype(np.float32)
+    window_min = float(window_min)
+    window_max = float(window_max)
+    if window_max <= window_min:
+        window_max = window_min + 1.0
+    clipped = np.clip(array, window_min, window_max)
+    return np.clip((clipped - window_min) / (window_max - window_min), 0.0, 1.0)
+
+
+def unit_to_rgb(array):
+    array = np.clip(_as_2d(array).astype(np.float32), 0.0, 1.0)
+    image = np.clip(array * 255.0, 0, 255).astype(np.uint8)
+    return Image.fromarray(image, mode="L").convert("RGB")
+
+
+def hu_to_rgb(array, window_min, window_max):
+    return unit_to_rgb(window_to_unit(array, window_min, window_max))
+
+
+def difference_heatmap(reference, moving, max_value=None):
+    reference = _as_2d(reference).astype(np.float32)
+    moving = _as_2d(moving).astype(np.float32)
+    diff = np.abs(moving - reference)
+    if max_value is None:
+        max_value = float(np.percentile(diff, 99))
+    max_value = max(float(max_value), 1e-6)
+    norm = np.clip(diff / max_value, 0.0, 1.0)
+
+    red = np.clip(255 * norm, 0, 255)
+    green = np.clip(190 * np.sqrt(norm), 0, 255)
+    blue = np.clip(75 * (1.0 - norm), 0, 255)
+    rgb = np.stack([red, green, blue], axis=-1).astype(np.uint8)
+    return Image.fromarray(rgb, mode="RGB"), diff
+
+
+def blend_units(first, second, alpha=0.5):
+    first = np.clip(_as_2d(first).astype(np.float32), 0.0, 1.0)
+    second = np.clip(_as_2d(second).astype(np.float32), 0.0, 1.0)
+    alpha = float(np.clip(alpha, 0.0, 1.0))
+    red = np.clip(second * 255.0, 0, 255)
+    green = np.clip(first * 255.0, 0, 255)
+    blue = np.clip((first * (1.0 - alpha) + second * alpha) * 255.0, 0, 255)
+    return Image.fromarray(np.stack([red, green, blue], axis=-1).astype(np.uint8), mode="RGB")
+
+
+def labeled_panel(image, title, subtitle="", size=512):
+    image = image.convert("RGB")
+    image.thumbnail((size, size), Image.Resampling.BILINEAR)
+    header_h = 54 if subtitle else 40
+    canvas = Image.new("RGB", (size, size + header_h), (13, 18, 29))
+    x = (size - image.width) // 2
+    y = header_h + (size - image.height) // 2
+    canvas.paste(image, (x, y))
+
+    draw = ImageDraw.Draw(canvas)
+    draw.text((14, 10), str(title), fill=(245, 248, 255), font=_font(16, bold=True))
+    if subtitle:
+        draw.text((14, 31), str(subtitle), fill=(169, 179, 196), font=_font(12))
+    return canvas
+
+
+def _draw_tool_icon(draw, x, y, index, fill):
+    cx = x + 12
+    cy = y + 12
+    if index == 0:
+        draw.line((cx, cy - 8, cx, cy + 8), fill=fill, width=2)
+        draw.line((cx - 8, cy, cx + 8, cy), fill=fill, width=2)
+        draw.polygon([(cx, cy - 11), (cx - 4, cy - 6), (cx + 4, cy - 6)], fill=fill)
+        draw.polygon([(cx, cy + 11), (cx - 4, cy + 6), (cx + 4, cy + 6)], fill=fill)
+        draw.polygon([(cx - 11, cy), (cx - 6, cy - 4), (cx - 6, cy + 4)], fill=fill)
+        draw.polygon([(cx + 11, cy), (cx + 6, cy - 4), (cx + 6, cy + 4)], fill=fill)
+    elif index in (1, 2):
+        draw.ellipse((cx - 7, cy - 7, cx + 5, cy + 5), outline=fill, width=2)
+        draw.line((cx + 4, cy + 4, cx + 10, cy + 10), fill=fill, width=2)
+        draw.line((cx - 3, cy - 1, cx + 1, cy - 1), fill=fill, width=2)
+        if index == 1:
+            draw.line((cx - 1, cy - 3, cx - 1, cy + 1), fill=fill, width=2)
+    elif index == 3:
+        draw.line((cx - 6, cy - 4, cx - 6, cy + 6), fill=fill, width=2)
+        draw.line((cx - 2, cy - 8, cx - 2, cy + 7), fill=fill, width=2)
+        draw.line((cx + 2, cy - 6, cx + 2, cy + 7), fill=fill, width=2)
+        draw.line((cx + 6, cy - 2, cx + 6, cy + 7), fill=fill, width=2)
+        draw.arc((cx - 9, cy + 1, cx + 9, cy + 15), 190, 350, fill=fill, width=2)
+    elif index == 4:
+        draw.ellipse((cx - 5, cy - 5, cx + 5, cy + 5), outline=fill, width=2)
+        for dx, dy in ((0, -10), (0, 10), (-10, 0), (10, 0), (-7, -7), (7, -7), (-7, 7), (7, 7)):
+            draw.line((cx + dx * 0.65, cy + dy * 0.65, cx + dx, cy + dy), fill=fill, width=1)
+    elif index == 5:
+        draw.ellipse((cx - 8, cy - 8, cx + 8, cy + 8), outline=fill, width=2)
+        draw.line((cx - 8, cy, cx + 8, cy), fill=fill, width=1)
+        draw.line((cx, cy - 8, cx, cy + 8), fill=fill, width=1)
+        draw.arc((cx - 5, cy - 8, cx + 5, cy + 8), 80, 280, fill=fill, width=1)
+        draw.arc((cx - 5, cy - 8, cx + 5, cy + 8), -100, 100, fill=fill, width=1)
+    elif index == 6:
+        draw.line((cx - 8, cy + 7, cx + 7, cy - 8), fill=fill, width=2)
+        draw.line((cx - 5, cy + 4, cx - 1, cy + 8), fill=fill, width=1)
+        draw.line((cx, cy - 1, cx + 4, cy + 3), fill=fill, width=1)
+        draw.line((cx + 4, cy - 5, cx + 8, cy - 1), fill=fill, width=1)
+    elif index == 7:
+        draw.rectangle((cx - 8, cy - 8, cx + 8, cy + 8), outline=fill, width=2)
+        draw.line((cx - 3, cy - 8, cx - 3, cy + 8), fill=fill, width=1)
+        draw.line((cx + 3, cy - 8, cx + 3, cy + 8), fill=fill, width=1)
+        draw.line((cx - 8, cy - 3, cx + 8, cy - 3), fill=fill, width=1)
+        draw.line((cx - 8, cy + 3, cx + 8, cy + 3), fill=fill, width=1)
+    else:
+        for dx in (-6, 0, 6):
+            draw.ellipse((cx + dx - 2, cy - 2, cx + dx + 2, cy + 2), fill=fill)
+
+
+def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, height=560):
+    image = image.convert("RGB")
+    image.thumbnail((430, 430), Image.Resampling.BILINEAR)
+
+    canvas = Image.new("RGB", (width, height), (5, 10, 17))
+    draw = ImageDraw.Draw(canvas)
+
+    toolbar_x, toolbar_y, toolbar_w, toolbar_h = 14, 58, 46, height - 72
+    draw.rounded_rectangle(
+        (toolbar_x, toolbar_y, toolbar_x + toolbar_w, toolbar_y + toolbar_h),
+        radius=8,
+        fill=(18, 31, 46),
+    )
+    for idx in range(9):
+        y = toolbar_y + 22 + idx * 42
+        _draw_tool_icon(draw, toolbar_x + 11, y - 2, idx, (218, 231, 244))
+
+    draw.text((86, 24), str(title), fill=(247, 250, 255), font=_font(18, bold=True))
+    draw.text((86, 50), str(subtitle), fill=(157, 171, 189), font=_font(13))
+    draw.text((186, 50), "512 x 512   |   WW: 1500   WL: -600", fill=(135, 150, 169), font=_font(13))
+
+    image_x = 92 + (width - 132 - image.width) // 2
+    image_y = 96 + (height - 144 - image.height) // 2
+    canvas.paste(image, (image_x, image_y))
+
+    cx = 92 + (width - 132) // 2
+    cy = 96 + (height - 144) // 2
+    draw.text((cx - 5, 82), "A", fill=(242, 247, 255), font=_font(15, bold=True))
+    draw.text((cx - 5, height - 40), "P", fill=(242, 247, 255), font=_font(15, bold=True))
+    draw.text((80, cy - 8), "R", fill=(242, 247, 255), font=_font(15, bold=True))
+    draw.text((width - 42, cy - 8), "L", fill=(242, 247, 255), font=_font(15, bold=True))
+
+    bar_x, bar_y = width - 154, height - 48
+    draw.line((bar_x, bar_y, bar_x + 104, bar_y), fill=(236, 242, 248), width=2)
+    draw.line((bar_x, bar_y - 7, bar_x, bar_y + 7), fill=(236, 242, 248), width=2)
+    draw.line((bar_x + 104, bar_y - 7, bar_x + 104, bar_y + 7), fill=(236, 242, 248), width=2)
+    draw.text((bar_x + 45, bar_y - 24), "10 cm", fill=(236, 242, 248), font=_font(12))
+
+    if heatmap:
+        legend_x, legend_y, legend_h = width - 42, 152, 150
+        for offset in range(legend_h):
+            t = 1.0 - offset / max(legend_h - 1, 1)
+            if t > 0.66:
+                color = (255, int(255 * (1 - (t - 0.66) / 0.34)), 0)
+            elif t > 0.33:
+                color = (int(255 * ((t - 0.33) / 0.33)), 255, int(255 * (1 - (t - 0.33) / 0.33)))
+            else:
+                color = (0, int(255 * (t / 0.33)), 255)
+            draw.line((legend_x, legend_y + offset, legend_x + 12, legend_y + offset), fill=color)
+        draw.text((legend_x - 2, legend_y - 28), "高", fill=(238, 244, 250), font=_font(12, bold=True))
+        draw.text((legend_x - 2, legend_y + legend_h + 8), "低", fill=(238, 244, 250), font=_font(12, bold=True))
+
+    return canvas
+
+
+def compose_panels(panels, gap=10, background=(244, 247, 251)):
+    if not panels:
+        raise ValueError("No panels to compose")
+    width = sum(panel.width for panel in panels) + gap * (len(panels) - 1)
+    height = max(panel.height for panel in panels)
+    canvas = Image.new("RGB", (width, height), background)
+    x = 0
+    for panel in panels:
+        canvas.paste(panel, (x, 0))
+        x += panel.width + gap
+    return canvas
+
+
+def image_to_png_bytes(image):
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def raw_pair_view(pair, anatomy, window_min, window_max, alpha=0.5, size=512):
+    real_a = window_to_unit(pair["a"], window_min, window_max)
+    real_b = window_to_unit(pair["b"], window_min, window_max)
+    overlay = blend_units(real_a, real_b, alpha=alpha)
+    heatmap, diff = difference_heatmap(pair["a"], pair["b"])
+    stats = metric_stats(pair["b"], pair["a"], data_range=max(float(window_max) - float(window_min), 1.0))
+
+    panels = [
+        labeled_panel(unit_to_rgb(real_a), "real_A | CBCT", Path(pair["a_path"]).name, size=size),
+        labeled_panel(unit_to_rgb(real_b), "real_B | CT", Path(pair["b_path"]).name, size=size),
+        labeled_panel(overlay, "Overlay", "green=CBCT, red=CT", size=size),
+        labeled_panel(heatmap, "Abs diff", f"p99={np.percentile(diff, 99):.1f} HU", size=size),
+    ]
+    return panels, stats
+
+
+def normalized_result_view(real_a_hu, fake_b_unit, real_b_hu, anatomy, alpha=0.5, size=512):
+    real_a_unit = normalize(real_a_hu, anatomy)
+    real_b_unit = normalize(real_b_hu, anatomy)
+    fake_b_unit = np.clip(_as_2d(fake_b_unit).astype(np.float32), 0.0, 1.0)
+    overlay = blend_units(real_b_unit, fake_b_unit, alpha=alpha)
+    heatmap, diff = difference_heatmap(real_b_unit, fake_b_unit)
+    stats = metric_stats(real_b_unit, fake_b_unit, data_range=1.0)
+
+    panels = [
+        labeled_panel(unit_to_rgb(real_a_unit), "real_A | CBCT", "model input", size=size),
+        labeled_panel(unit_to_rgb(fake_b_unit), "fake_B | generated CT", "model output", size=size),
+        labeled_panel(unit_to_rgb(real_b_unit), "real_B | CT", "target", size=size),
+        labeled_panel(heatmap, "Abs diff", f"p99={np.percentile(diff, 99):.4f}", size=size),
+        labeled_panel(overlay, "Overlay", "green=CT, red=fake CT", size=size),
+    ]
+    return panels, stats
+
+
+def metric_stats(reference, moving, data_range=1.0):
+    reference = _as_2d(reference).astype(np.float32)
+    moving = _as_2d(moving).astype(np.float32)
+    delta = moving - reference
+    mae = float(np.mean(np.abs(delta)))
+    rmse = float(np.sqrt(np.mean(delta * delta)))
+    max_abs = float(np.max(np.abs(delta)))
+    data_range = max(float(data_range), 1e-6)
+    psnr = float("inf") if rmse <= 1e-12 else float(20.0 * np.log10(data_range / rmse))
+    return {
+        "mae": mae,
+        "rmse": rmse,
+        "max_abs": max_abs,
+        "psnr": psnr,
+    }
+
+
+def _build_generator(generator, ngf):
+    if generator == "resunet":
+        return ResUNetGenerator(1, 1, ngf=ngf)
+    return UNetGenerator(1, 1, ngf=ngf)
+
+
+def infer_fake_ct(experiment, real_a_hu, anatomy, device="auto"):
+    import torch
+
+    config = experiment.get("config", {})
+    run_dir = Path(experiment["run_dir"])
+    weights_path = run_dir / "netG_A2B.pth"
+    if not weights_path.exists():
+        raise FileNotFoundError(f"Generator checkpoint not found: {weights_path}")
+
+    if device == "auto":
+        torch_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        torch_device = torch.device(device)
+
+    model = _build_generator(config.get("generator", "resunet"), int(config.get("ngf", 16)))
+    state_dict = torch.load(weights_path, map_location=torch_device, weights_only=False)
+    model.load_state_dict(state_dict)
+    model.to(torch_device)
+    model.eval()
+
+    real_a_unit = normalize(real_a_hu.astype(np.float32), anatomy)
+    model_input = torch.from_numpy(real_a_unit * 2.0 - 1.0).unsqueeze(0).unsqueeze(0).float().to(torch_device)
+    with torch.inference_mode():
+        fake_b = model(model_input).squeeze().detach().cpu().numpy()
+    return np.clip((fake_b + 1.0) / 2.0, 0.0, 1.0)
