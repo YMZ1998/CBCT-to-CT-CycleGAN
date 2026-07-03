@@ -8,7 +8,7 @@ from training_platform.core.datasets import scan_datasets
 from training_platform.core.onnx_export import build_export_job
 from training_platform.core.preview import generate_run_preview
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, section_header
+from training_platform.core.ui import callout, configure_page, metric_cards, page_header, render_shell, run_row, section_header
 
 
 configure_page("Artifacts")
@@ -33,14 +33,27 @@ run_dir = Path(experiment["run_dir"])
 
 section_header("Checkpoint", "当前实验生成的模型权重文件。")
 checkpoint_names = ["latest.pth", "netG_A2B.pth", "netG_B2A.pth", "netD_A.pth", "netD_B.pth"]
+artifact_labels = {
+    "latest.pth": "最新模型",
+    "netG_A2B.pth": "CBCT→CT 生成器",
+    "netG_B2A.pth": "CT→CBCT 生成器",
+    "netD_A.pth": "CBCT 判别器",
+    "netD_B.pth": "CT 判别器",
+}
 rows = []
+diagnostic_rows = []
 for name in checkpoint_names:
     path = run_dir / name
     rows.append({
         "file": name,
         "exists": path.exists(),
         "size_mb": round(path.stat().st_size / 1024 / 1024, 2) if path.exists() else None,
-        "path": str(path),
+    })
+    diagnostic_rows.append({
+        "file": name,
+        "exists": path.exists(),
+        "size_mb": round(path.stat().st_size / 1024 / 1024, 2) if path.exists() else None,
+        "location": str(path),
     })
 metric_cards([
     {"label": "实验", "value": run_id[:18], "help": "当前选择", "accent": "#2563eb"},
@@ -48,7 +61,14 @@ metric_cards([
     {"label": "预览图", "value": len(list((run_dir / "preview").glob("*.png"))) if (run_dir / "preview").exists() else 0, "help": "生成样例", "accent": "#7c3aed"},
     {"label": "ONNX", "value": len(list((run_dir / "export").glob("*.onnx"))) if (run_dir / "export").exists() else 0, "help": "导出文件", "accent": "#b54708"},
 ])
-st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+for row in rows:
+    status = "completed" if row["exists"] else "stopped"
+    size_text = f"{row['size_mb']} MB" if row["size_mb"] is not None else "未生成"
+    run_row(artifact_labels.get(row["file"], "模型权重"), f"类型 模型权重 · 大小 {size_text}", status=status)
+
+with st.expander("产物诊断"):
+    st.dataframe(pd.DataFrame(diagnostic_rows), width="stretch", hide_index=True)
 
 dataset_id = experiment["config"].get("dataset_id")
 dataset = next((item for item in datasets if item["id"] == dataset_id), None)
@@ -100,8 +120,14 @@ if export_dir.exists():
     onnx_files = sorted(export_dir.glob("*.onnx"))
     if onnx_files:
         st.markdown("### 已导出 ONNX")
-        st.dataframe(pd.DataFrame([{
-            "file": path.name,
-            "size_mb": round(path.stat().st_size / 1024 / 1024, 2),
-            "path": str(path),
-        } for path in onnx_files]), width="stretch", hide_index=True)
+        onnx_rows = [{
+            "模型文件": path.name,
+            "大小 MB": round(path.stat().st_size / 1024 / 1024, 2),
+        } for path in onnx_files]
+        st.dataframe(pd.DataFrame(onnx_rows), width="stretch", hide_index=True)
+        with st.expander("ONNX 诊断"):
+            st.dataframe(pd.DataFrame([{
+                "file": path.name,
+                "size_mb": round(path.stat().st_size / 1024 / 1024, 2),
+                "location": str(path),
+            } for path in onnx_files]), width="stretch", hide_index=True)
