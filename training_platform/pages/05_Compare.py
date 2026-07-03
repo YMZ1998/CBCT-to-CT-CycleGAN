@@ -299,6 +299,7 @@ def _viewer_component(payload_url, initial_index):
           <button id="zoomIn" type="button">+</button>
           <button id="actualSize" type="button">1:1</button>
           <button id="fit" type="button">适配</button>
+          <button id="resetViewer" type="button">复位</button>
           <button id="sync" class="active" type="button">同步</button>
           <select id="viewMode">
             <option value="triple">三联</option>
@@ -701,6 +702,10 @@ def _viewer_component(payload_url, initial_index):
           document.getElementById("alphaRange").value = state.alpha;
           document.getElementById("sync").classList.toggle("active", state.sync);
           document.getElementById("invert").classList.toggle("active", state.invert);
+          document.getElementById("viewMode").value = state.mode;
+          document.querySelectorAll(".preset").forEach((item) => {
+            item.classList.toggle("active", Number(item.dataset.wl) === state.wl && Number(item.dataset.ww) === state.ww);
+          });
           const layerIcon = document.querySelector(".panel-title svg").outerHTML;
           document.getElementById("thirdTitle").innerHTML = layerIcon + (state.mode === "blend" ? "Fusion" : "Heatmap");
           document.getElementById("panelGrid").classList.toggle("dual", state.mode === "dual");
@@ -766,6 +771,35 @@ def _viewer_component(payload_url, initial_index):
             view.offsetY = 0;
           });
           renderAll();
+        }
+
+        function resetViewerState() {
+          if (state.cineTimer) {
+            clearInterval(state.cineTimer);
+            state.cineTimer = null;
+            document.getElementById("cine").textContent = "播放";
+          }
+          state.slice = initialSlice;
+          state.wl = payload.window.wl;
+          state.ww = payload.window.ww;
+          state.heatMax = payload.heatMaxHu;
+          state.alpha = 0.5;
+          state.invert = false;
+          state.sync = true;
+          state.mode = "triple";
+          state.activePanel = 0;
+          state.measurements = [];
+          state.draft = null;
+          state.dragging = null;
+          state.cursorPoint = null;
+          document.getElementById("cursorStatus").textContent = "-";
+          document.getElementById("measureStatus").textContent = "-";
+          viewStates.forEach((view) => {
+            view.scale = 1;
+            view.offsetX = 0;
+            view.offsetY = 0;
+          });
+          setTool("pan");
         }
 
         function setTool(tool) {
@@ -930,6 +964,7 @@ def _viewer_component(payload_url, initial_index):
         document.getElementById("zoomOut").addEventListener("click", () => zoom(state.activePanel, 1 / 1.2));
         document.getElementById("fit").addEventListener("click", () => resetView(state.activePanel, false));
         document.getElementById("actualSize").addEventListener("click", () => resetView(state.activePanel, true));
+        document.getElementById("resetViewer").addEventListener("click", resetViewerState);
         document.getElementById("undoMeasure").addEventListener("click", undoMeasurement);
         document.getElementById("clearMeasure").addEventListener("click", () => {
           state.measurements = [];
@@ -1011,6 +1046,7 @@ def _viewer_component(payload_url, initial_index):
           if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(state.activePanel, 1.2); }
           if (event.key === "-") { event.preventDefault(); zoom(state.activePanel, 1 / 1.2); }
           if (event.key === "0") { event.preventDefault(); resetView(state.activePanel, false); }
+          if (event.key.toLowerCase() === "d") { event.preventDefault(); resetViewerState(); }
           if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); undoMeasurement(); }
           if (event.key.toLowerCase() === "w") { event.preventDefault(); setTool("window"); }
           if (event.key.toLowerCase() === "p") { event.preventDefault(); setTool("pan"); }

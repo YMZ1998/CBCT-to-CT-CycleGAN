@@ -103,6 +103,23 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_has_full_demo_reset_action(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            'id="resetViewer"',
+            "function resetViewerState",
+            "state.slice = initialSlice",
+            "state.wl = payload.window.wl",
+            "state.ww = payload.window.ww",
+            "state.heatMax = payload.heatMaxHu",
+            "state.measurements = []",
+            'setTool("pan")',
+            'document.getElementById("resetViewer").addEventListener("click", resetViewerState)',
+            'event.key.toLowerCase() === "d"',
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()
