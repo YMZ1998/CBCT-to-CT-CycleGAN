@@ -742,9 +742,17 @@ def status_badge(status):
         "stopping": "#b54708",
         "stopped": "#667085",
     }
+    labels = {
+        "running": "运行中",
+        "starting": "启动中",
+        "completed": "已完成",
+        "failed": "失败",
+        "stopping": "停止中",
+        "stopped": "已停止",
+    }
     color = colors.get(status, "#667085")
-    status = escape(str(status or "unknown"))
+    label = labels.get(status, "未知状态")
     return (
         f"<span class='platform-status' style='--status-color:{color}'>"
-        f"<span class='platform-status-dot'></span>{status}</span>"
+        f"<span class='platform-status-dot'></span>{escape(label)}</span>"
     )
