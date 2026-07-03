@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from training_platform.core.paths import PROJECT_ROOT, ensure_workspace
-from training_platform.core.ui import callout, configure_page, detail_grid, render_shell, section_header
+from training_platform.core.ui import callout, configure_page, render_shell, section_header
 from training_platform.core.viewer_payload import build_canvas_payload
 
 
@@ -73,19 +74,19 @@ def _viewer_component(payload, initial_index):
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
-        margin-bottom: 12px;
-        padding: 10px 12px;
+        gap: 6px;
+        margin-bottom: 8px;
+        padding: 7px 9px;
         background: #ffffff;
         border: 1px solid #d7e2ee;
         border-radius: 8px;
-        box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
+        box-shadow: 0 8px 18px rgba(31, 74, 118, 0.06);
       }
       .group {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding-right: 10px;
+        gap: 5px;
+        padding-right: 8px;
         border-right: 1px solid #e0e9f4;
       }
       .group:last-child { border-right: 0; }
@@ -96,17 +97,17 @@ def _viewer_component(payload, initial_index):
         white-space: nowrap;
       }
       button, input, select {
-        height: 32px;
+        height: 28px;
         border: 1px solid #cfdce9;
         border-radius: 7px;
         background: #ffffff;
         color: #075aaa;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 820;
       }
       button {
-        min-width: 46px;
-        padding: 0 10px;
+        min-width: 40px;
+        padding: 0 8px;
         cursor: pointer;
         user-select: none;
       }
@@ -117,69 +118,64 @@ def _viewer_component(payload, initial_index):
         color: #ffffff;
       }
       input[type="range"] {
-        width: 280px;
+        width: 220px;
         accent-color: #075aaa;
       }
       input[type="number"] {
-        width: 76px;
-        padding: 0 8px;
+        width: 66px;
+        padding: 0 6px;
         color: #122036;
       }
       #sliceNumber { width: 66px; }
       #alphaRange { width: 120px; }
       .readout {
-        min-width: 70px;
+        min-width: 60px;
         color: #075aaa;
         text-align: right;
         font-weight: 880;
       }
-      .status {
+      .compact-status {
         display: grid;
-        grid-template-columns: 1.25fr 1fr;
-        gap: 12px;
-        margin-bottom: 12px;
-      }
-      .status-card {
-        min-height: 52px;
-        padding: 10px 12px;
+        grid-template-columns: minmax(260px, 1.3fr) minmax(200px, 0.9fr) repeat(4, minmax(92px, 0.55fr));
+        gap: 6px;
+        margin-bottom: 8px;
+        padding: 7px;
         background: #ffffff;
         border: 1px solid #d7e2ee;
         border-radius: 8px;
-        box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
+        box-shadow: 0 8px 18px rgba(31, 74, 118, 0.06);
       }
-      .status-title {
-        color: #667589;
-        font-size: 12px;
-        font-weight: 820;
-      }
-      .status-value {
-        color: #122036;
-        font-size: 15px;
-        font-weight: 840;
-        margin-top: 4px;
-      }
-      .metrics {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 8px;
-      }
+      .status-item,
       .metric {
-        padding: 8px 10px;
+        min-height: 42px;
+        padding: 6px 8px;
         background: #fbfdff;
         border: 1px solid #e2ecf6;
         border-radius: 7px;
+        overflow: hidden;
       }
+      .status-title,
       .metric-label {
         color: #667589;
         font-size: 11px;
         font-weight: 820;
+        line-height: 1.15;
+      }
+      .status-value,
+      .metric-value {
+        color: #122036;
+        font-size: 14px;
+        line-height: 1.15;
+        font-weight: 840;
+        margin-top: 3px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
       }
       .metric-value {
         color: #075aaa;
-        font-size: 17px;
-        line-height: 1.2;
+        font-size: 16px;
         font-weight: 880;
-        margin-top: 3px;
       }
       .grid {
         display: grid;
@@ -199,8 +195,8 @@ def _viewer_component(payload, initial_index):
         color: #122036;
         font-size: 16px;
         font-weight: 860;
-        margin: 0 0 8px 0;
-        padding: 0 10px;
+        margin: 0 0 6px 0;
+        padding: 0 8px;
       }
       .panel-title svg {
         width: 20px;
@@ -209,8 +205,8 @@ def _viewer_component(payload, initial_index):
       }
       .frame {
         position: relative;
-        height: min(62vh, 690px);
-        min-height: 520px;
+        height: min(66vh, 720px);
+        min-height: 540px;
         background: #ffffff;
         border: 1px solid #d7e2ee;
         border-radius: 8px;
@@ -236,7 +232,7 @@ def _viewer_component(payload, initial_index):
           display: block;
         }
         .frame { height: 640px; }
-        .status { grid-template-columns: 1fr; }
+        .compact-status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
     </style>
     <div class="viewer" id="viewer" tabindex="0">
@@ -284,23 +280,19 @@ def _viewer_component(payload, initial_index):
           <button id="export" type="button">导出</button>
         </div>
       </div>
-      <div class="status">
-        <div class="status-card">
+      <div class="compact-status">
+        <div class="status-item">
           <div class="status-title">光标</div>
           <div class="status-value" id="cursorStatus">-</div>
         </div>
-        <div class="status-card">
+        <div class="status-item">
           <div class="status-title">测量</div>
           <div class="status-value" id="measureStatus">-</div>
         </div>
-      </div>
-      <div class="status-card" style="margin-bottom:12px;">
-        <div class="metrics">
-          <div class="metric"><div class="metric-label">当前层 SSIM</div><div class="metric-value" id="mSsim"></div></div>
-          <div class="metric"><div class="metric-label">MAE HU</div><div class="metric-value" id="mMae"></div></div>
-          <div class="metric"><div class="metric-label">RMSE HU</div><div class="metric-value" id="mRmse"></div></div>
-          <div class="metric"><div class="metric-label">PSNR dB</div><div class="metric-value" id="mPsnr"></div></div>
-        </div>
+        <div class="metric"><div class="metric-label">SSIM</div><div class="metric-value" id="mSsim"></div></div>
+        <div class="metric"><div class="metric-label">MAE HU</div><div class="metric-value" id="mMae"></div></div>
+        <div class="metric"><div class="metric-label">RMSE HU</div><div class="metric-value" id="mRmse"></div></div>
+        <div class="metric"><div class="metric-label">PSNR dB</div><div class="metric-value" id="mPsnr"></div></div>
       </div>
       <div class="grid" id="panelGrid">
         <div class="panel" data-panel="0">
@@ -794,7 +786,7 @@ def _viewer_component(payload, initial_index):
         .replace("__INITIAL__", str(initial_index))
         .replace("__ICON__", _viewer_icon())
     )
-    components.html(html, height=960, scrolling=False)
+    components.html(html, height=900, scrolling=False)
 
 
 def _viewer_icon():
@@ -804,6 +796,38 @@ def _viewer_icon():
         '<path d="m4 12 8 4 8-4"></path>'
         '<path d="m4 17 8 4 8-4"></path>'
         "</svg>"
+    )
+
+
+def _compact_detail_strip(items):
+    cells = []
+    for label, value in items:
+        cells.append(
+            (
+                '<div class="compare-detail">'
+                f'<span>{escape(str(label))}</span>'
+                f'<strong>{escape(str(value))}</strong>'
+                '</div>'
+            )
+        )
+    st.markdown(
+        (
+            "<style>"
+            ".compare-detail-strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));"
+            "gap:1px;overflow:hidden;border:1px solid var(--platform-border);border-radius:8px;"
+            "background:var(--platform-border);box-shadow:0 10px 22px rgba(27,52,82,.08);"
+            "margin:6px 0 10px 0}"
+            ".compare-detail{background:#fff;padding:8px 10px;min-height:48px}"
+            ".compare-detail span{display:block;color:var(--platform-muted);font-size:.74rem;font-weight:760;"
+            "line-height:1.1;margin-bottom:4px}"
+            ".compare-detail strong{display:block;color:var(--platform-ink);font-size:.9rem;font-weight:820;"
+            "line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+            "@media(max-width:1400px){.compare-detail-strip{grid-template-columns:repeat(4,minmax(0,1fr));}}"
+            "@media(max-width:760px){.compare-detail-strip{grid-template-columns:repeat(2,minmax(0,1fr));}}"
+            "</style>"
+            f'<div class="compare-detail-strip">{"".join(cells)}</div>'
+        ),
+        unsafe_allow_html=True,
     )
 
 
@@ -828,7 +852,7 @@ payload = _canvas_payload(str(DEMO_CBCT_PATH), str(DEMO_CT_PATH), cbct_stamp, ct
 initial_index = int(payload["shape"]["slices"] // 2)
 volume_stats = payload["volumeStats"]
 
-detail_grid(
+_compact_detail_strip(
     [
         ("CBCT", DEMO_CBCT_PATH.name),
         ("CT", DEMO_CT_PATH.name),
