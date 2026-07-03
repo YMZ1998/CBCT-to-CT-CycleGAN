@@ -250,10 +250,27 @@ def _center_zoom(image, zoom):
     return image.crop((left, top, left + crop_w, top + crop_h))
 
 
-def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, height=560):
+def clinical_viewer_panel(
+    image,
+    title,
+    subtitle="",
+    heatmap=False,
+    width=720,
+    height=560,
+    metadata="512 x 512   |   WW: 1500   WL: -600",
+    show_tools=True,
+):
     image = _crop_content_region(image.convert("RGB"), heatmap=heatmap)
-    image = _center_zoom(image, 1.28 if heatmap else 1.42)
-    max_image_w, max_image_h = 626, 470
+    if show_tools:
+        image = _center_zoom(image, 1.28 if heatmap else 1.42)
+    else:
+        image = _center_zoom(image, 1.44 if heatmap else 1.72)
+    content_left = 80 if show_tools else 14
+    content_right = 54 if heatmap else 14
+    content_top = 76 if show_tools else 56
+    content_bottom = 44 if show_tools else 26
+    max_image_w = width - content_left - content_right
+    max_image_h = height - content_top - content_bottom
     scale = min(max_image_w / max(image.width, 1), max_image_h / max(image.height, 1))
     image = image.resize(
         (max(1, int(image.width * scale)), max(1, int(image.height * scale))),
@@ -263,29 +280,35 @@ def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, h
     canvas = Image.new("RGB", (width, height), (5, 10, 17))
     draw = ImageDraw.Draw(canvas)
 
-    toolbar_x, toolbar_y, toolbar_w, toolbar_h = 14, 58, 46, height - 72
-    draw.rounded_rectangle(
-        (toolbar_x, toolbar_y, toolbar_x + toolbar_w, toolbar_y + toolbar_h),
-        radius=8,
-        fill=(18, 31, 46),
-    )
-    for idx in range(9):
-        y = toolbar_y + 22 + idx * 42
-        _draw_tool_icon(draw, toolbar_x + 11, y - 2, idx, (218, 231, 244))
+    if show_tools:
+        toolbar_x, toolbar_y, toolbar_w, toolbar_h = 14, 58, 46, height - 72
+        draw.rounded_rectangle(
+            (toolbar_x, toolbar_y, toolbar_x + toolbar_w, toolbar_y + toolbar_h),
+            radius=8,
+            fill=(18, 31, 46),
+        )
+        for idx in range(9):
+            y = toolbar_y + 22 + idx * 42
+            _draw_tool_icon(draw, toolbar_x + 11, y - 2, idx, (218, 231, 244))
 
-    draw.text((86, 24), str(title), fill=(247, 250, 255), font=_font(18, bold=True))
-    draw.text((86, 50), str(subtitle), fill=(157, 171, 189), font=_font(13))
-    draw.text((186, 50), "512 x 512   |   WW: 1500   WL: -600", fill=(135, 150, 169), font=_font(13))
+    title_x = content_left + 6
+    title_y = 24 if show_tools else 18
+    meta_y = 50 if show_tools else 39
+    draw.text((title_x, title_y), str(title), fill=(247, 250, 255), font=_font(18, bold=True))
+    if subtitle:
+        draw.text((title_x, meta_y), str(subtitle), fill=(157, 171, 189), font=_font(13))
+    if metadata:
+        draw.text((title_x + 72, meta_y), str(metadata), fill=(135, 150, 169), font=_font(13))
 
-    image_x = 80 + (width - 134 - image.width) // 2
-    image_y = 76 + (height - 116 - image.height) // 2
+    image_x = content_left + (width - content_left - content_right - image.width) // 2
+    image_y = content_top + (height - content_top - content_bottom - image.height) // 2
     canvas.paste(image, (image_x, image_y))
 
-    cx = 92 + (width - 132) // 2
-    cy = 96 + (height - 144) // 2
-    draw.text((cx - 5, 82), "A", fill=(242, 247, 255), font=_font(15, bold=True))
-    draw.text((cx - 5, height - 40), "P", fill=(242, 247, 255), font=_font(15, bold=True))
-    draw.text((80, cy - 8), "R", fill=(242, 247, 255), font=_font(15, bold=True))
+    cx = content_left + (width - content_left - content_right) // 2
+    cy = content_top + (height - content_top - content_bottom) // 2
+    draw.text((cx - 5, content_top + 8), "A", fill=(242, 247, 255), font=_font(15, bold=True))
+    draw.text((cx - 5, height - content_bottom + 4), "P", fill=(242, 247, 255), font=_font(15, bold=True))
+    draw.text((content_left + 4, cy - 8), "R", fill=(242, 247, 255), font=_font(15, bold=True))
     draw.text((width - 42, cy - 8), "L", fill=(242, 247, 255), font=_font(15, bold=True))
 
     if heatmap:
