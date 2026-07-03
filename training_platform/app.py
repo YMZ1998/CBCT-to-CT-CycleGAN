@@ -1,11 +1,9 @@
-from pathlib import Path
-
 import pandas as pd
 import streamlit as st
 
 from training_platform.core import jobs
 from training_platform.core.datasets import scan_datasets
-from training_platform.core.paths import WORKSPACE_ROOT, display_path, ensure_workspace
+from training_platform.core.paths import PROJECT_ROOT, WORKSPACE_ROOT, display_path, ensure_workspace
 from training_platform.core.store import load_state
 from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, page_header, render_shell, section_header
 
@@ -59,5 +57,5 @@ if job_rows:
 else:
     callout("暂无任务。可从数据管理或训练配置页面开始。")
 
-if not Path("training_platform/requirements.txt").exists():
+if not (PROJECT_ROOT / "training_platform" / "requirements.txt").exists():
     st.warning("requirements.txt is missing.")
