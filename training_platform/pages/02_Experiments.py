@@ -26,8 +26,15 @@ if not datasets:
     st.warning("暂无可用数据集，请先在数据管理页面登记或预处理数据。")
     st.stop()
 
-dataset_options = {f"{item['name']} ({item['source']})": item for item in datasets}
+dataset_options = {item["name"]: item for item in datasets}
 existing_runs = sorted(state["experiments"].keys(), reverse=True)
+
+
+def experiment_dataset_name(dataset_id):
+    for item in datasets:
+        if item["id"] == dataset_id:
+            return item["name"]
+    return "未绑定数据"
 
 metric_cards([
     {"label": "数据集", "value": len(datasets), "help": "可选训练输入", "accent": "#2563eb"},
@@ -77,16 +84,17 @@ with st.form("experiment_form"):
     batch_size = col3.number_input("Batch size", min_value=1, max_value=64, value=int(base_config.get("batch_size", 8)), step=1)
     n_epochs = col4.number_input("训练轮数", min_value=1, max_value=1000, value=int(base_config.get("n_epochs", 100)), step=1)
 
-    col5, col6, col7, col8 = st.columns(4)
-    decay_epoch = col5.number_input("衰减轮数", min_value=0, max_value=1000, value=int(base_config.get("decay_epoch", 50)), step=1)
-    generator = col6.selectbox("生成器", ["resunet", "unet"], index=0 if base_config.get("generator", "resunet") == "resunet" else 1)
-    ngf = col7.number_input("NGF", min_value=8, max_value=128, value=int(base_config.get("ngf", 16)), step=8)
-    n_cpu = col8.number_input("CPU 线程", min_value=0, max_value=16, value=int(base_config.get("n_cpu", 4)), step=1)
+    with st.expander("高级参数"):
+        col5, col6, col7 = st.columns(3)
+        decay_epoch = col5.number_input("衰减轮数", min_value=0, max_value=1000, value=int(base_config.get("decay_epoch", 50)), step=1)
+        generator = col6.selectbox("生成器", ["resunet", "unet"], index=0 if base_config.get("generator", "resunet") == "resunet" else 1)
+        ngf = col7.number_input("NGF", min_value=8, max_value=128, value=int(base_config.get("ngf", 16)), step=8)
 
-    col9, col10, col11 = st.columns(3)
-    max_batches = col9.number_input("最大 batch", min_value=0, max_value=100000, value=int(base_config.get("max_batches", 0)), step=1)
-    amp = col10.checkbox("AMP", value=bool(base_config.get("amp", True)))
-    no_log = col11.checkbox("关闭 Visdom", value=bool(base_config.get("no_log", False)))
+        col8, col9, col10 = st.columns(3)
+        n_cpu = col8.number_input("CPU 线程", min_value=0, max_value=16, value=int(base_config.get("n_cpu", 4)), step=1)
+        max_batches = col9.number_input("最大 batch", min_value=0, max_value=100000, value=int(base_config.get("max_batches", 0)), step=1)
+        amp = col10.checkbox("AMP", value=bool(base_config.get("amp", True)))
+        no_log = st.checkbox("关闭 Visdom", value=bool(base_config.get("no_log", False)))
 
     resume = mode == "恢复训练"
     run_id = slugify(run_id, "run")
@@ -139,7 +147,7 @@ if existing_runs:
         status = "completed" if ready else "starting"
         experiment_summary = "模型已生成" if ready else "等待产物"
         config_summary = exp.get("config", {})
-        dataset_label = config_summary.get("dataset_id", "未绑定数据")
+        dataset_label = experiment_dataset_name(config_summary.get("dataset_id"))
         run_row(run, f"{experiment_summary} · 数据集 {dataset_label}", status=status)
         diagnostic_rows.append({
             "experiment": run,

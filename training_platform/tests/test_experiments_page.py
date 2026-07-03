@@ -10,10 +10,23 @@ class ExperimentsPageTests(unittest.TestCase):
         source = EXPERIMENTS_PAGE.read_text(encoding="utf-8")
 
         self.assertIn("experiment_summary", source)
+        self.assertIn("experiment_dataset_name", source)
         self.assertIn('st.expander("实验诊断")', source)
         self.assertIn('"模型已生成"', source)
         self.assertIn('"等待产物"', source)
         self.assertNotIn('f"{run_dir} | latest checkpoint: {latest.exists()}"', source)
+        self.assertNotIn('dataset_label = config_summary.get("dataset_id", "未绑定数据")', source)
+
+    def test_training_form_hides_advanced_options_by_default(self):
+        source = EXPERIMENTS_PAGE.read_text(encoding="utf-8")
+
+        self.assertIn('dataset_options = {item["name"]: item for item in datasets}', source)
+        self.assertIn('with st.expander("高级参数")', source)
+        self.assertIn('col5, col6, col7 = st.columns(3)', source)
+        self.assertIn('col8, col9, col10 = st.columns(3)', source)
+        self.assertNotIn('f"{item[\'name\']} ({item[\'source\']})"', source)
+        self.assertNotIn('col5, col6, col7, col8 = st.columns(4)', source)
+        self.assertNotIn('col9, col10, col11 = st.columns(3)', source)
 
 
 if __name__ == "__main__":
