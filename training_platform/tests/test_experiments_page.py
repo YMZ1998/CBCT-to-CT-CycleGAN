@@ -28,6 +28,14 @@ class ExperimentsPageTests(unittest.TestCase):
         self.assertNotIn('col5, col6, col7, col8 = st.columns(4)', source)
         self.assertNotIn('col9, col10, col11 = st.columns(3)', source)
 
+    def test_training_form_uses_chinese_default_labels(self):
+        source = EXPERIMENTS_PAGE.read_text(encoding="utf-8")
+
+        self.assertIn('"默认批量"', source)
+        self.assertIn('number_input("批量大小"', source)
+        self.assertNotIn('"默认 batch"', source)
+        self.assertNotIn('number_input("Batch size"', source)
+
 
 if __name__ == "__main__":
     unittest.main()

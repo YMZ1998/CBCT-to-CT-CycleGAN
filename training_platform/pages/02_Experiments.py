@@ -39,7 +39,7 @@ def experiment_dataset_name(dataset_id):
 metric_cards([
     {"label": "数据集", "value": len(datasets), "help": "可选训练输入", "accent": "#2563eb"},
     {"label": "实验", "value": len(existing_runs), "help": "可恢复/导出", "accent": "#7c3aed"},
-    {"label": "默认 batch", "value": 8, "help": "MIR 推荐配置", "accent": "#0f9f95"},
+    {"label": "默认批量", "value": 8, "help": "MIR 推荐配置", "accent": "#0f9f95"},
     {"label": "运行方式", "value": "隔离", "help": "子进程执行", "accent": "#b54708"},
 ])
 
@@ -81,7 +81,7 @@ with st.form("experiment_form"):
         index=anatomy_options.index(default_anatomy),
     )
     size = col2.number_input("尺寸", min_value=128, max_value=1024, value=int(base_config.get("size", dataset["size"])), step=64)
-    batch_size = col3.number_input("Batch size", min_value=1, max_value=64, value=int(base_config.get("batch_size", 8)), step=1)
+    batch_size = col3.number_input("批量大小", min_value=1, max_value=64, value=int(base_config.get("batch_size", 8)), step=1)
     n_epochs = col4.number_input("训练轮数", min_value=1, max_value=1000, value=int(base_config.get("n_epochs", 100)), step=1)
 
     with st.expander("高级参数"):
