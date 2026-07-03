@@ -30,13 +30,10 @@ run_dir = Path(experiment["run_dir"])
 
 section_header("模型文件")
 checkpoint_names = ["latest.pth", "netG_A2B.pth", "netG_B2A.pth", "netD_A.pth", "netD_B.pth"]
-artifact_labels = {
-    "latest.pth": "最新模型",
-    "netG_A2B.pth": "CBCT→CT 生成器",
-    "netG_B2A.pth": "CT→CBCT 生成器",
-    "netD_A.pth": "CBCT 判别器",
-    "netD_B.pth": "CT 判别器",
-}
+artifact_rows = [
+    {"file": "netG_A2B.pth", "title": "CT 重建模型", "kind": "核心模型"},
+    {"file": "latest.pth", "title": "训练恢复点", "kind": "恢复点"},
+]
 rows = []
 diagnostic_rows = []
 for name in checkpoint_names:
@@ -54,15 +51,17 @@ for name in checkpoint_names:
     })
 metric_cards([
     {"label": "实验", "value": run_id[:18], "help": "当前选择", "accent": "#2563eb"},
-    {"label": "模型文件", "value": sum(1 for row in rows if row["exists"]), "help": "可用模型", "accent": "#0f9f95"},
+    {"label": "模型文件", "value": sum(1 for row in artifact_rows if (run_dir / row["file"]).exists()), "help": "可用模型", "accent": "#0f9f95"},
     {"label": "预览图", "value": len(list((run_dir / "preview").glob("*.png"))) if (run_dir / "preview").exists() else 0, "help": "生成样例", "accent": "#7c3aed"},
     {"label": "导出模型", "value": len(list((run_dir / "export").glob("*.onnx"))) if (run_dir / "export").exists() else 0, "help": "可用文件", "accent": "#b54708"},
 ])
 
-for row in rows:
-    status = "completed" if row["exists"] else "stopped"
-    size_text = f"{row['size_mb']} MB" if row["size_mb"] is not None else "未生成"
-    run_row(artifact_labels.get(row["file"], "模型权重"), f"类型 模型权重 · 大小 {size_text}", status=status)
+for row in artifact_rows:
+    path = run_dir / row["file"]
+    exists = path.exists()
+    size_text = f"{round(path.stat().st_size / 1024 / 1024, 2)} MB" if exists else "未生成"
+    status = "completed" if exists else "stopped"
+    run_row(row["title"], f"{row['kind']} · {size_text}", status=status)
 
 with st.expander("产物诊断"):
     st.dataframe(pd.DataFrame(diagnostic_rows), width="stretch", hide_index=True)

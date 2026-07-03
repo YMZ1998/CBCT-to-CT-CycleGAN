@@ -9,11 +9,14 @@ class ArtifactsPageTests(unittest.TestCase):
     def test_artifacts_hide_paths_behind_diagnostics(self):
         source = ARTIFACTS_PAGE.read_text(encoding="utf-8")
 
-        self.assertIn("artifact_labels =", source)
-        self.assertIn('"latest.pth": "最新模型"', source)
-        self.assertIn('"netG_A2B.pth": "CBCT→CT 生成器"', source)
+        self.assertIn("artifact_rows =", source)
+        self.assertIn('"CT 重建模型"', source)
+        self.assertIn('"训练恢复点"', source)
         self.assertIn("run_row", source)
         self.assertIn("st.expander(\"产物诊断\")", source)
+        self.assertNotIn("判别器", source)
+        self.assertNotIn("CBCT→CT 生成器", source)
+        self.assertNotIn("CT→CBCT 生成器", source)
         self.assertNotIn('st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)', source)
 
     def test_exported_models_use_business_rows(self):
