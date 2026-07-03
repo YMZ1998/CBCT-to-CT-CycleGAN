@@ -1,31 +1,21 @@
-import base64
 import json
 from datetime import datetime
-from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import streamlit as st
 import streamlit.components.v1 as components
 
-from training_platform.core.compare import clinical_viewer_panel, difference_heatmap, unit_to_rgb, window_to_unit
 from training_platform.core.paths import PROJECT_ROOT, ensure_workspace
-from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, render_shell, section_header
+from training_platform.core.ui import callout, configure_page, detail_grid, render_shell, section_header
+from training_platform.core.viewer_payload import build_canvas_payload
 
 
 DEMO_CBCT_PATH = PROJECT_ROOT / "installer" / "result" / "origin_cbct.nii.gz"
 DEMO_CT_PATH = PROJECT_ROOT / "installer" / "result" / "predict.nii.gz"
-VIEWER_RENDER_VERSION = 6
-PANEL_WIDTH = 640
-PANEL_HEIGHT = 520
-
-WINDOW_PRESETS = {
-    "Lung": {"label": "肺窗", "wl": -600.0, "ww": 1500.0},
-    "Soft": {"label": "软组织", "wl": 40.0, "ww": 400.0},
-    "Bone": {"label": "骨窗", "wl": 400.0, "ww": 1800.0},
-    "Wide": {"label": "宽窗", "wl": 250.0, "ww": 2400.0},
-    "Custom": {"label": "自定义", "wl": -600.0, "ww": 1500.0},
-}
+VIEWER_RENDER_VERSION = 7
+DEFAULT_WINDOW_MIN = -1350.0
+DEFAULT_WINDOW_MAX = 150.0
 
 
 def _file_stamp(path):
@@ -41,264 +31,168 @@ def _nifti_volume(path, stamp):
     import nibabel as nib
 
     image = nib.load(str(path))
+    zooms = image.header.get_zooms()[:3]
+    spacing = tuple(float(v) for v in zooms) if len(zooms) == 3 else (1.0, 1.0, 1.0)
     return {
         "volume": np.asarray(image.dataobj, dtype=np.float32),
         "shape": tuple(int(v) for v in image.shape[:3]),
+        "spacing": spacing,
     }
 
 
-def _nifti_slice(path, stamp, index):
-    volume_info = _nifti_volume(path, stamp)
-    data = volume_info["volume"]
-    shape = volume_info["shape"]
-    index = max(0, min(int(index), shape[2] - 1))
-    return np.squeeze(data[:, :, index].T).copy()
+@st.cache_data(show_spinner=False, max_entries=4)
+def _canvas_payload(cbct_path, ct_path, cbct_stamp, ct_stamp, render_version):
+    cbct_info = _nifti_volume(cbct_path, cbct_stamp)
+    ct_info = _nifti_volume(ct_path, ct_stamp)
+    return build_canvas_payload(
+        cbct_info["volume"],
+        ct_info["volume"],
+        spacing=cbct_info["spacing"],
+        window_min=DEFAULT_WINDOW_MIN,
+        window_max=DEFAULT_WINDOW_MAX,
+    )
 
 
-def _jpeg_data_uri(image, quality=76):
-    buffer = BytesIO()
-    image.convert("RGB").save(buffer, format="JPEG", quality=quality, optimize=False, progressive=False)
-    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
-    return f"data:image/jpeg;base64,{encoded}"
-
-
-def _window_bounds(window_level, window_width):
-    window_width = max(float(window_width), 1.0)
-    window_level = float(window_level)
-    half = window_width / 2.0
-    return window_level - half, window_level + half
-
-
-def _window_volume_to_unit(volume, window_min, window_max):
-    clipped = np.clip(volume.astype(np.float32), float(window_min), float(window_max))
-    return np.clip((clipped - float(window_min)) / (float(window_max) - float(window_min)), 0.0, 1.0)
-
-
-def _global_ssim(reference, moving, mask=None, data_range=1.0):
-    reference = reference.astype(np.float64)
-    moving = moving.astype(np.float64)
-    if mask is not None:
-        reference = reference[mask]
-        moving = moving[mask]
-    if reference.size == 0 or moving.size == 0:
-        return 0.0
-
-    c1 = (0.01 * data_range) ** 2
-    c2 = (0.03 * data_range) ** 2
-    ref_mean = float(reference.mean())
-    mov_mean = float(moving.mean())
-    ref_var = float(((reference - ref_mean) ** 2).mean())
-    mov_var = float(((moving - mov_mean) ** 2).mean())
-    covariance = float(((reference - ref_mean) * (moving - mov_mean)).mean())
-    denominator = (ref_mean**2 + mov_mean**2 + c1) * (ref_var + mov_var + c2)
-    if denominator <= 1e-12:
-        return 1.0 if np.allclose(reference, moving) else 0.0
-    return float(((2 * ref_mean * mov_mean + c1) * (2 * covariance + c2)) / denominator)
-
-
-def _metric_mask(cbct_unit, ct_unit, min_pixels=64):
-    mask = np.maximum(cbct_unit, ct_unit) > 0.035
-    if int(mask.sum()) < int(min_pixels):
-        mask = np.ones(cbct_unit.shape, dtype=bool)
-    return mask
-
-
-def _format_metric(value, digits=1):
-    if np.isinf(value):
-        return "inf"
-    return f"{float(value):.{digits}f}"
-
-
-def _slice_metrics(cbct_hu, ct_hu, cbct_unit, ct_unit):
-    mask = _metric_mask(cbct_unit, ct_unit)
-    hu_delta = (ct_hu.astype(np.float32) - cbct_hu.astype(np.float32))[mask]
-    unit_delta = (ct_unit.astype(np.float32) - cbct_unit.astype(np.float32))[mask]
-    rmse_unit = float(np.sqrt(np.mean(unit_delta * unit_delta)))
-    return {
-        "ssim": _global_ssim(cbct_unit, ct_unit, mask=mask, data_range=1.0),
-        "mae_hu": float(np.mean(np.abs(hu_delta))),
-        "rmse_hu": float(np.sqrt(np.mean(hu_delta * hu_delta))),
-        "psnr_db": float("inf") if rmse_unit <= 1e-12 else float(20.0 * np.log10(1.0 / rmse_unit)),
-    }
-
-
-def _render_slice(cbct_slice, ct_slice, window_min, window_max, metadata):
-    cbct_unit = window_to_unit(cbct_slice, window_min, window_max)
-    ct_unit = window_to_unit(ct_slice, window_min, window_max)
-    heatmap, _ = difference_heatmap(cbct_unit, ct_unit)
-    stats = _slice_metrics(cbct_slice, ct_slice, cbct_unit, ct_unit)
-    panels = [
-        clinical_viewer_panel(
-            unit_to_rgb(cbct_unit),
-            "CBCT",
-            "",
-            width=PANEL_WIDTH,
-            height=PANEL_HEIGHT,
-            metadata=metadata,
-            show_tools=False,
-        ),
-        clinical_viewer_panel(
-            unit_to_rgb(ct_unit),
-            "CT",
-            "",
-            width=PANEL_WIDTH,
-            height=PANEL_HEIGHT,
-            metadata=metadata,
-            show_tools=False,
-        ),
-        clinical_viewer_panel(
-            heatmap,
-            "Heatmap",
-            "",
-            heatmap=True,
-            width=PANEL_WIDTH,
-            height=PANEL_HEIGHT,
-            metadata=metadata,
-            show_tools=False,
-        ),
-    ]
-    return [_jpeg_data_uri(panel) for panel in panels], stats
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _volume_metrics(cbct_path, ct_path, cbct_stamp, ct_stamp, window_min, window_max):
-    cbct = _nifti_volume(cbct_path, cbct_stamp)["volume"]
-    ct = _nifti_volume(ct_path, ct_stamp)["volume"]
-    if cbct.shape != ct.shape:
-        common_shape = tuple(min(a, b) for a, b in zip(cbct.shape, ct.shape))
-        slices = tuple(slice(0, size) for size in common_shape)
-        cbct = cbct[slices]
-        ct = ct[slices]
-
-    cbct_unit = _window_volume_to_unit(cbct, window_min, window_max)
-    ct_unit = _window_volume_to_unit(ct, window_min, window_max)
-    body_mask = _metric_mask(cbct_unit, ct_unit, min_pixels=256)
-    hu_delta = (ct.astype(np.float32) - cbct.astype(np.float32))[body_mask]
-    unit_delta = ct_unit[body_mask] - cbct_unit[body_mask]
-    rmse_unit = float(np.sqrt(np.mean(unit_delta * unit_delta)))
-    return {
-        "ssim": _global_ssim(cbct_unit, ct_unit, mask=body_mask, data_range=1.0),
-        "mae_hu": float(np.mean(np.abs(hu_delta))),
-        "rmse_hu": float(np.sqrt(np.mean(hu_delta * hu_delta))),
-        "psnr_db": float("inf") if rmse_unit <= 1e-12 else float(20.0 * np.log10(1.0 / rmse_unit)),
-    }
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _viewer_payload(cbct_path, ct_path, cbct_stamp, ct_stamp, window_min, window_max, render_version):
-    shape = _nifti_volume(cbct_path, cbct_stamp)["shape"]
-    total = shape[2]
-    middle = total // 2
-    frames = []
-    slice_stats = []
-    metadata = f"{shape[0]} x {shape[1]}   |   WW: {window_max - window_min:.0f}   WL: {(window_max + window_min) / 2:.0f}"
-    for index in range(total):
-        cbct_slice = _nifti_slice(cbct_path, cbct_stamp, index)
-        ct_slice = _nifti_slice(ct_path, ct_stamp, index)
-        frame, stats = _render_slice(cbct_slice, ct_slice, window_min, window_max, metadata)
-        frames.append(frame)
-        slice_stats.append(stats)
-    return frames, slice_stats, middle
-
-
-def _viewer_component(frames, slice_stats, initial_index):
-    frames_json = json.dumps(frames, ensure_ascii=False)
-    stats_json = json.dumps(slice_stats, ensure_ascii=False)
-    html = f"""
+def _viewer_component(payload, initial_index):
+    payload_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    template = r"""
     <style>
-      html, body {{
+      html, body {
         margin: 0;
         padding: 0;
         background: #eef4fa;
         color: #122036;
         font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
-      }}
-      * {{
-        box-sizing: border-box;
-      }}
-      .viewer {{
+      }
+      * { box-sizing: border-box; }
+      .viewer {
         width: 100%;
-      }}
-      .toolbar,
-      .metrics {{
+        color: #122036;
+      }
+      .toolbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         margin-bottom: 12px;
         padding: 10px 12px;
         background: #ffffff;
         border: 1px solid #d7e2ee;
         border-radius: 8px;
         box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
-      }}
-      .toolbar-title {{
+      }
+      .group {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding-right: 10px;
+        border-right: 1px solid #e0e9f4;
+      }
+      .group:last-child { border-right: 0; }
+      .label {
         color: #667589;
-        font-size: 13px;
-        font-weight: 800;
+        font-size: 12px;
+        font-weight: 820;
         white-space: nowrap;
-      }}
-      .tool-button {{
-        height: 34px;
-        min-width: 52px;
+      }
+      button, input, select {
+        height: 32px;
         border: 1px solid #cfdce9;
         border-radius: 7px;
         background: #ffffff;
         color: #075aaa;
         font-size: 13px;
         font-weight: 820;
+      }
+      button {
+        min-width: 46px;
+        padding: 0 10px;
         cursor: pointer;
         user-select: none;
-      }}
-      .tool-button:hover {{
-        background: #eaf4ff;
-      }}
-      .tool-button.active {{
+      }
+      button:hover { background: #eaf4ff; }
+      button.active {
         background: #075aaa;
         border-color: #075aaa;
         color: #ffffff;
-      }}
-      input[type="range"] {{
-        flex: 1;
-        min-width: 160px;
+      }
+      input[type="range"] {
+        width: 280px;
         accent-color: #075aaa;
-      }}
-      .readout {{
-        min-width: 78px;
-        text-align: right;
+      }
+      input[type="number"] {
+        width: 76px;
+        padding: 0 8px;
+        color: #122036;
+      }
+      #sliceNumber { width: 66px; }
+      #alphaRange { width: 120px; }
+      .readout {
+        min-width: 70px;
         color: #075aaa;
-        font-size: 14px;
-        font-weight: 860;
-      }}
-      .metrics {{
-        justify-content: flex-start;
-        gap: 14px;
-        overflow: hidden;
-      }}
-      .metric {{
-        min-width: 126px;
-        padding: 8px 12px;
-        border: 1px solid #e2ecf6;
-        border-radius: 7px;
-        background: #fbfdff;
-      }}
-      .metric-label {{
+        text-align: right;
+        font-weight: 880;
+      }
+      .status {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .status-card {
+        min-height: 52px;
+        padding: 10px 12px;
+        background: #ffffff;
+        border: 1px solid #d7e2ee;
+        border-radius: 8px;
+        box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
+      }
+      .status-title {
         color: #667589;
         font-size: 12px;
-        font-weight: 800;
-      }}
-      .metric-value {{
+        font-weight: 820;
+      }
+      .status-value {
+        color: #122036;
+        font-size: 15px;
+        font-weight: 840;
+        margin-top: 4px;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .metric {
+        padding: 8px 10px;
+        background: #fbfdff;
+        border: 1px solid #e2ecf6;
+        border-radius: 7px;
+      }
+      .metric-label {
+        color: #667589;
+        font-size: 11px;
+        font-weight: 820;
+      }
+      .metric-value {
         color: #075aaa;
-        font-size: 18px;
+        font-size: 17px;
         line-height: 1.2;
         font-weight: 880;
         margin-top: 3px;
-      }}
-      .grid {{
+      }
+      .grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 14px;
-      }}
-      .panel-title {{
+      }
+      .grid.dual {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .grid.dual .optional-panel {
+        display: none;
+      }
+      .panel-title {
         display: flex;
         align-items: center;
         gap: 9px;
@@ -307,248 +201,600 @@ def _viewer_component(frames, slice_stats, initial_index):
         font-weight: 860;
         margin: 0 0 8px 0;
         padding: 0 10px;
-      }}
-      .panel-title svg {{
+      }
+      .panel-title svg {
         width: 20px;
         height: 20px;
         color: #075aaa;
-      }}
-      .frame {{
+      }
+      .frame {
         position: relative;
-        height: min(60vh, 650px);
-        min-height: 500px;
+        height: min(62vh, 690px);
+        min-height: 520px;
         background: #ffffff;
         border: 1px solid #d7e2ee;
         border-radius: 8px;
         padding: 6px;
         box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
         overflow: hidden;
-      }}
-      .stage {{
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        background: #000000;
-        cursor: grab;
-        touch-action: none;
-      }}
-      .stage.dragging {{
-        cursor: grabbing;
-      }}
-      .stage img {{
+      }
+      canvas {
         width: 100%;
         height: 100%;
         display: block;
-        object-fit: contain;
-        transform-origin: center center;
-        will-change: transform;
-        user-select: none;
-        pointer-events: none;
-      }}
-      @media (max-width: 1200px) {{
-        .grid {{
+        background: #050a11;
+        cursor: crosshair;
+      }
+      canvas.pan-mode { cursor: grab; }
+      canvas.dragging { cursor: grabbing; }
+      @media (max-width: 1200px) {
+        .grid,
+        .grid.dual {
           grid-template-columns: 1fr;
-        }}
-        .frame {{
-          height: 620px;
-        }}
-      }}
+        }
+        .grid.dual .optional-panel {
+          display: block;
+        }
+        .frame { height: 640px; }
+        .status { grid-template-columns: 1fr; }
+      }
     </style>
-    <div class="viewer" tabindex="0" id="viewer">
+    <div class="viewer" id="viewer" tabindex="0">
       <div class="toolbar">
-        <div class="toolbar-title">切层</div>
-        <button class="tool-button" id="prev" type="button">上一层</button>
-        <input id="slice" type="range" min="0" max="0" step="1" value="{initial_index}" />
-        <button class="tool-button" id="next" type="button">下一层</button>
-        <div class="readout" id="readout"></div>
-        <button class="tool-button" id="zoomOut" type="button" title="缩小">-</button>
-        <button class="tool-button" id="zoomIn" type="button" title="放大">+</button>
-        <button class="tool-button" id="fit" type="button" title="适配窗口">适配</button>
-        <button class="tool-button" id="reset" type="button" title="重置视图">重置</button>
-        <button class="tool-button" id="export" type="button" title="导出当前层">导出</button>
-      </div>
-      <div class="metrics">
-        <div class="metric"><div class="metric-label">当前层 SSIM</div><div class="metric-value" id="mSsim"></div></div>
-        <div class="metric"><div class="metric-label">MAE HU</div><div class="metric-value" id="mMae"></div></div>
-        <div class="metric"><div class="metric-label">RMSE HU</div><div class="metric-value" id="mRmse"></div></div>
-        <div class="metric"><div class="metric-label">PSNR dB</div><div class="metric-value" id="mPsnr"></div></div>
-      </div>
-      <div class="grid">
-        <div>
-          <div class="panel-title">{_viewer_icon()}CBCT</div>
-          <div class="frame"><div class="stage"><img id="img0" alt="CBCT" /></div></div>
+        <div class="group">
+          <span class="label">切层</span>
+          <button id="prev" type="button">上一层</button>
+          <input id="sliceRange" type="range" min="0" max="0" step="1" />
+          <input id="sliceNumber" type="number" min="1" value="1" />
+          <button id="next" type="button">下一层</button>
+          <button id="cine" type="button">播放</button>
+          <span class="readout" id="sliceReadout"></span>
         </div>
-        <div>
-          <div class="panel-title">{_viewer_icon()}CT</div>
-          <div class="frame"><div class="stage"><img id="img1" alt="CT" /></div></div>
+        <div class="group">
+          <span class="label">工具</span>
+          <button class="tool active" data-tool="pan" type="button">平移</button>
+          <button class="tool" data-tool="window" type="button">窗位</button>
+          <button class="tool" data-tool="line" type="button">长度</button>
+          <button class="tool" data-tool="roi" type="button">ROI</button>
+          <button id="clearMeasure" type="button">清除</button>
         </div>
-        <div>
-          <div class="panel-title">{_viewer_icon()}Heatmap</div>
-          <div class="frame"><div class="stage"><img id="img2" alt="Heatmap" /></div></div>
+        <div class="group">
+          <span class="label">窗</span>
+          <button class="preset active" data-wl="-600" data-ww="1500" type="button">肺窗</button>
+          <button class="preset" data-wl="40" data-ww="400" type="button">软组织</button>
+          <button class="preset" data-wl="400" data-ww="1800" type="button">骨窗</button>
+          <button id="invert" type="button">反色</button>
+          <span class="label">WL</span><input id="wlInput" type="number" step="10" />
+          <span class="label">WW</span><input id="wwInput" type="number" min="1" step="10" />
+        </div>
+        <div class="group">
+          <span class="label">视图</span>
+          <button id="zoomOut" type="button">-</button>
+          <button id="zoomIn" type="button">+</button>
+          <button id="actualSize" type="button">1:1</button>
+          <button id="fit" type="button">适配</button>
+          <button id="sync" class="active" type="button">同步</button>
+          <select id="viewMode">
+            <option value="triple">三联</option>
+            <option value="dual">双联</option>
+            <option value="blend">融合</option>
+          </select>
+          <span class="label">融合</span><input id="alphaRange" type="range" min="0" max="1" step="0.05" value="0.5" />
+          <span class="label">热图</span><input id="heatInput" type="number" min="1" step="10" />
+          <button id="export" type="button">导出</button>
+        </div>
+      </div>
+      <div class="status">
+        <div class="status-card">
+          <div class="status-title">光标</div>
+          <div class="status-value" id="cursorStatus">-</div>
+        </div>
+        <div class="status-card">
+          <div class="status-title">测量</div>
+          <div class="status-value" id="measureStatus">-</div>
+        </div>
+      </div>
+      <div class="status-card" style="margin-bottom:12px;">
+        <div class="metrics">
+          <div class="metric"><div class="metric-label">当前层 SSIM</div><div class="metric-value" id="mSsim"></div></div>
+          <div class="metric"><div class="metric-label">MAE HU</div><div class="metric-value" id="mMae"></div></div>
+          <div class="metric"><div class="metric-label">RMSE HU</div><div class="metric-value" id="mRmse"></div></div>
+          <div class="metric"><div class="metric-label">PSNR dB</div><div class="metric-value" id="mPsnr"></div></div>
+        </div>
+      </div>
+      <div class="grid" id="panelGrid">
+        <div class="panel" data-panel="0">
+          <div class="panel-title">__ICON__CBCT</div>
+          <div class="frame"><canvas id="canvas0"></canvas></div>
+        </div>
+        <div class="panel" data-panel="1">
+          <div class="panel-title">__ICON__CT</div>
+          <div class="frame"><canvas id="canvas1"></canvas></div>
+        </div>
+        <div class="panel optional-panel" data-panel="2">
+          <div class="panel-title" id="thirdTitle">__ICON__Heatmap</div>
+          <div class="frame"><canvas id="canvas2"></canvas></div>
         </div>
       </div>
     </div>
     <script>
-      (() => {{
-        const frames = {frames_json};
-        const stats = {stats_json};
-        const total = frames.length;
-        let current = Math.min(Math.max({initial_index}, 0), total - 1);
-        let scale = 1;
-        let offsetX = 0;
-        let offsetY = 0;
-        let dragging = false;
-        let dragStart = null;
+      (() => {
+        const payload = __PAYLOAD__;
+        const initialSlice = __INITIAL__;
+        const width = payload.shape.width;
+        const height = payload.shape.height;
+        const total = payload.shape.slices;
+        const spacing = payload.spacing;
+        const sliceSize = width * height;
 
-        const root = document.getElementById("viewer");
-        const slider = document.getElementById("slice");
-        const readout = document.getElementById("readout");
-        const stages = Array.from(document.querySelectorAll(".stage"));
-        const images = [0, 1, 2].map((index) => document.getElementById(`img${{index}}`));
-        slider.max = Math.max(total - 1, 0);
+        const decodeInt16 = (encoded) => {
+          const binary = atob(encoded);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+          return new Int16Array(bytes.buffer);
+        };
 
-        const fmt = (value, digits) => Number.isFinite(value) ? Number(value).toFixed(digits) : "inf";
+        const cbct = decodeInt16(payload.cbct);
+        const ct = decodeInt16(payload.ct);
+        const canvases = [0, 1, 2].map((index) => document.getElementById(`canvas${index}`));
+        const contexts = canvases.map((canvas) => canvas.getContext("2d", { willReadFrequently: false }));
+        const offscreen = [0, 1, 2].map(() => {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          return canvas;
+        });
+        const offscreenContexts = offscreen.map((canvas) => canvas.getContext("2d", { willReadFrequently: false }));
+        const drawBoxes = [{}, {}, {}];
+        const viewStates = [0, 1, 2].map(() => ({ scale: 1, offsetX: 0, offsetY: 0 }));
+
+        const state = {
+          slice: Math.min(Math.max(initialSlice, 0), total - 1),
+          wl: payload.window.wl,
+          ww: payload.window.ww,
+          heatMax: payload.heatMaxHu,
+          alpha: 0.5,
+          invert: false,
+          sync: true,
+          mode: "triple",
+          tool: "pan",
+          activePanel: 0,
+          dragging: null,
+          measurements: [],
+          draft: null,
+          cineTimer: null,
+        };
+
         const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
-        const applyTransform = () => {{
-          const transform = `translate(${{offsetX}}px, ${{offsetY}}px) scale(${{scale}})`;
-          images.forEach((image) => {{
-            image.style.transform = transform;
-          }});
-        }};
-        const setMetrics = () => {{
-          const row = stats[current] || {{}};
+        const sliceOffset = () => state.slice * sliceSize;
+        const valueAt = (volume, x, y) => volume[sliceOffset() + y * width + x];
+        const fmt = (value, digits = 1) => Number.isFinite(value) ? Number(value).toFixed(digits) : "-";
+        const targetPanels = (panel) => state.sync ? [0, 1, 2] : [panel];
+        const activeView = (panel) => state.sync ? viewStates[0] : viewStates[panel];
+        const setActiveView = (panel, updater) => {
+          targetPanels(panel).forEach((index) => updater(viewStates[index]));
+          if (state.sync) {
+            viewStates[1] = { ...viewStates[0] };
+            viewStates[2] = { ...viewStates[0] };
+          }
+        };
+        const windowUnit = (hu) => {
+          const low = state.wl - state.ww / 2;
+          let unit = (hu - low) / Math.max(state.ww, 1);
+          unit = clamp(unit, 0, 1);
+          return state.invert ? 1 - unit : unit;
+        };
+        const gray = (hu) => Math.round(windowUnit(hu) * 255);
+        const heatColor = (t) => {
+          t = clamp(t, 0, 1);
+          if (t < 0.25) return [0, Math.round(255 * t * 4), 180 + Math.round(75 * t * 4)];
+          if (t < 0.5) return [0, 255, Math.round(255 * (1 - (t - 0.25) * 4))];
+          if (t < 0.75) return [Math.round(255 * (t - 0.5) * 4), 255, 0];
+          return [255, Math.round(255 * (1 - (t - 0.75) * 4)), 0];
+        };
+        const panelKind = (panel) => {
+          if (panel === 0) return "cbct";
+          if (panel === 1) return "ct";
+          return state.mode === "blend" ? "blend" : "heat";
+        };
+
+        function makeImageData(kind) {
+          const image = new ImageData(width, height);
+          const out = image.data;
+          const offset = sliceOffset();
+          const heatMax = Math.max(state.heatMax, 1);
+          for (let i = 0, j = 0; i < sliceSize; i += 1, j += 4) {
+            const cbctHu = cbct[offset + i];
+            const ctHu = ct[offset + i];
+            if (kind === "heat") {
+              const [r, g, b] = heatColor(Math.abs(ctHu - cbctHu) / heatMax);
+              out[j] = r; out[j + 1] = g; out[j + 2] = b;
+            } else if (kind === "blend") {
+              const mixed = Math.round(gray(cbctHu) * (1 - state.alpha) + gray(ctHu) * state.alpha);
+              out[j] = mixed; out[j + 1] = mixed; out[j + 2] = mixed;
+            } else {
+              const v = gray(kind === "cbct" ? cbctHu : ctHu);
+              out[j] = v; out[j + 1] = v; out[j + 2] = v;
+            }
+            out[j + 3] = 255;
+          }
+          return image;
+        }
+
+        function resizeCanvas(canvas) {
+          const rect = canvas.getBoundingClientRect();
+          const ratio = window.devicePixelRatio || 1;
+          const nextWidth = Math.max(1, Math.round(rect.width * ratio));
+          const nextHeight = Math.max(1, Math.round(rect.height * ratio));
+          if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
+            canvas.width = nextWidth;
+            canvas.height = nextHeight;
+          }
+        }
+
+        function imagePoint(panel, event) {
+          const canvas = canvases[panel];
+          const rect = canvas.getBoundingClientRect();
+          const ratio = canvas.width / Math.max(rect.width, 1);
+          const x = (event.clientX - rect.left) * ratio;
+          const y = (event.clientY - rect.top) * ratio;
+          const box = drawBoxes[panel];
+          const px = Math.floor((x - box.x) / box.w * width);
+          const py = Math.floor((y - box.y) / box.h * height);
+          if (px < 0 || py < 0 || px >= width || py >= height) return null;
+          return { x: px, y: py, canvasX: x, canvasY: y };
+        }
+
+        function drawOrientation(ctx, canvas, box) {
+          ctx.save();
+          ctx.fillStyle = "rgba(240,247,255,0.92)";
+          ctx.font = "bold 15px Segoe UI, Arial";
+          ctx.fillText("A", box.x + box.w / 2 - 5, box.y + 18);
+          ctx.fillText("P", box.x + box.w / 2 - 5, box.y + box.h - 8);
+          ctx.fillText("R", box.x + 10, box.y + box.h / 2);
+          ctx.fillText("L", box.x + box.w - 18, box.y + box.h / 2);
+          ctx.restore();
+        }
+
+        function drawHeatLegend(ctx, canvas) {
+          if (state.mode === "dual") return;
+          const x = canvas.width - 30;
+          const y = 92;
+          const h = 138;
+          for (let i = 0; i < h; i += 1) {
+            const [r, g, b] = heatColor(1 - i / h);
+            ctx.strokeStyle = `rgb(${r},${g},${b})`;
+            ctx.beginPath();
+            ctx.moveTo(x, y + i);
+            ctx.lineTo(x + 12, y + i);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#f4f8ff";
+          ctx.font = "bold 12px Segoe UI, Arial";
+          ctx.fillText("高", x - 2, y - 12);
+          ctx.fillText("低", x - 2, y + h + 18);
+        }
+
+        function drawMeasurement(ctx, panel, measure, draft = false) {
+          if (!measure || measure.slice !== state.slice) return;
+          const box = drawBoxes[panel];
+          const sx = (pt) => box.x + (pt.x + 0.5) / width * box.w;
+          const sy = (pt) => box.y + (pt.y + 0.5) / height * box.h;
+          ctx.save();
+          ctx.strokeStyle = draft ? "#f59e0b" : "#4ade80";
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.lineWidth = 2;
+          if (measure.type === "line") {
+            ctx.beginPath();
+            ctx.moveTo(sx(measure.start), sy(measure.start));
+            ctx.lineTo(sx(measure.end), sy(measure.end));
+            ctx.stroke();
+          } else if (measure.type === "roi") {
+            const x = Math.min(sx(measure.start), sx(measure.end));
+            const y = Math.min(sy(measure.start), sy(measure.end));
+            const w = Math.abs(sx(measure.end) - sx(measure.start));
+            const h = Math.abs(sy(measure.end) - sy(measure.start));
+            ctx.strokeRect(x, y, w, h);
+          }
+          ctx.restore();
+        }
+
+        function drawPanel(panel) {
+          const canvas = canvases[panel];
+          resizeCanvas(canvas);
+          const ctx = contexts[panel];
+          const kind = panelKind(panel);
+          const image = makeImageData(kind);
+          offscreenContexts[panel].putImageData(image, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "#050a11";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          const view = activeView(panel);
+          const base = Math.min(canvas.width / width, canvas.height / height);
+          const drawW = width * base * view.scale;
+          const drawH = height * base * view.scale;
+          const x = (canvas.width - drawW) / 2 + view.offsetX;
+          const y = (canvas.height - drawH) / 2 + view.offsetY;
+          drawBoxes[panel] = { x, y, w: drawW, h: drawH };
+          ctx.imageSmoothingEnabled = view.scale < 2.2;
+          ctx.drawImage(offscreen[panel], x, y, drawW, drawH);
+
+          drawOrientation(ctx, canvas, drawBoxes[panel]);
+          if (kind === "heat") drawHeatLegend(ctx, canvas);
+          state.measurements.forEach((measure) => drawMeasurement(ctx, panel, measure, false));
+          if (state.draft) drawMeasurement(ctx, panel, state.draft, true);
+        }
+
+        function updateMetrics() {
+          const row = payload.sliceStats[state.slice] || {};
           document.getElementById("mSsim").textContent = fmt(row.ssim, 3);
           document.getElementById("mMae").textContent = fmt(row.mae_hu, 1);
           document.getElementById("mRmse").textContent = fmt(row.rmse_hu, 1);
           document.getElementById("mPsnr").textContent = fmt(row.psnr_db, 1);
-        }};
-        const draw = () => {{
-          const frame = frames[current];
-          images.forEach((image, index) => {{
-            image.src = frame[index];
-          }});
-          slider.value = current;
-          readout.textContent = `${{current + 1}}/${{total}}`;
-          setMetrics();
-          applyTransform();
-        }};
-        const step = (delta) => {{
-          const next = clamp(current + delta, 0, total - 1);
-          if (next !== current) {{
-            current = next;
-            draw();
-          }}
-        }};
-        const zoom = (factor) => {{
-          scale = clamp(scale * factor, 0.65, 6);
-          if (scale <= 1.01) {{
-            scale = 1;
-            offsetX = 0;
-            offsetY = 0;
-          }}
-          applyTransform();
-        }};
-        const reset = () => {{
-          scale = 1;
-          offsetX = 0;
-          offsetY = 0;
-          applyTransform();
-        }};
-        const exportCurrent = async () => {{
-          const loaded = await Promise.all(images.map((image) => new Promise((resolve) => {{
-            if (image.complete) resolve(image);
-            else image.onload = () => resolve(image);
-          }})));
-          const width = 1440;
-          const panelWidth = width / 3;
-          const height = 520;
+        }
+
+        function updateControls() {
+          document.getElementById("sliceRange").max = total - 1;
+          document.getElementById("sliceRange").value = state.slice;
+          document.getElementById("sliceNumber").max = total;
+          document.getElementById("sliceNumber").value = state.slice + 1;
+          document.getElementById("sliceReadout").textContent = `${state.slice + 1}/${total}`;
+          document.getElementById("wlInput").value = Math.round(state.wl);
+          document.getElementById("wwInput").value = Math.round(state.ww);
+          document.getElementById("heatInput").value = Math.round(state.heatMax);
+          document.getElementById("alphaRange").value = state.alpha;
+          document.getElementById("sync").classList.toggle("active", state.sync);
+          document.getElementById("invert").classList.toggle("active", state.invert);
+          const layerIcon = document.querySelector(".panel-title svg").outerHTML;
+          document.getElementById("thirdTitle").innerHTML = layerIcon + (state.mode === "blend" ? "Fusion" : "Heatmap");
+          document.getElementById("panelGrid").classList.toggle("dual", state.mode === "dual");
+          canvases.forEach((canvas) => canvas.classList.toggle("pan-mode", state.tool === "pan"));
+        }
+
+        function renderAll() {
+          updateControls();
+          updateMetrics();
+          drawPanel(0);
+          drawPanel(1);
+          drawPanel(2);
+        }
+
+        function stepSlice(delta) {
+          state.slice = clamp(state.slice + delta, 0, total - 1);
+          state.draft = null;
+          renderAll();
+        }
+
+        function zoom(panel, factor) {
+          setActiveView(panel, (view) => {
+            view.scale = clamp(view.scale * factor, 0.5, 12);
+            if (view.scale <= 1.01) {
+              view.scale = 1;
+              view.offsetX = 0;
+              view.offsetY = 0;
+            }
+          });
+          renderAll();
+        }
+
+        function resetView(panel, actual = false) {
+          setActiveView(panel, (view) => {
+            const canvas = canvases[panel];
+            const fitScale = Math.min(canvas.width / width, canvas.height / height);
+            view.scale = actual ? Math.max(0.5, Math.min(12, 1 / Math.max(fitScale, 0.001))) : 1;
+            view.offsetX = 0;
+            view.offsetY = 0;
+          });
+          renderAll();
+        }
+
+        function setTool(tool) {
+          state.tool = tool;
+          document.querySelectorAll(".tool").forEach((button) => button.classList.toggle("active", button.dataset.tool === tool));
+          renderAll();
+        }
+
+        function roiStats(start, end) {
+          const left = clamp(Math.min(start.x, end.x), 0, width - 1);
+          const right = clamp(Math.max(start.x, end.x), 0, width - 1);
+          const top = clamp(Math.min(start.y, end.y), 0, height - 1);
+          const bottom = clamp(Math.max(start.y, end.y), 0, height - 1);
+          const values = [];
+          for (let y = top; y <= bottom; y += 1) {
+            for (let x = left; x <= right; x += 1) {
+              values.push([valueAt(cbct, x, y), valueAt(ct, x, y)]);
+            }
+          }
+          if (!values.length) return "-";
+          const cbctValues = values.map((v) => v[0]);
+          const ctValues = values.map((v) => v[1]);
+          const mean = (items) => items.reduce((sum, value) => sum + value, 0) / items.length;
+          const std = (items, m) => Math.sqrt(items.reduce((sum, value) => sum + (value - m) ** 2, 0) / items.length);
+          const cbctMean = mean(cbctValues);
+          const ctMean = mean(ctValues);
+          return `ROI ${right - left + 1}x${bottom - top + 1} | CBCT ${fmt(cbctMean)}±${fmt(std(cbctValues, cbctMean))} HU | CT ${fmt(ctMean)}±${fmt(std(ctValues, ctMean))} HU`;
+        }
+
+        function finalizeMeasure(measure) {
+          if (!measure) return;
+          if (measure.type === "line") {
+            const dx = (measure.end.x - measure.start.x) * spacing.x;
+            const dy = (measure.end.y - measure.start.y) * spacing.y;
+            document.getElementById("measureStatus").textContent = `长度 ${fmt(Math.sqrt(dx * dx + dy * dy), 2)} mm`;
+          } else if (measure.type === "roi") {
+            document.getElementById("measureStatus").textContent = roiStats(measure.start, measure.end);
+          }
+          state.measurements.push(measure);
+          state.draft = null;
+        }
+
+        function updateCursor(point) {
+          if (!point) {
+            document.getElementById("cursorStatus").textContent = "-";
+            return;
+          }
+          const cbctHu = valueAt(cbct, point.x, point.y);
+          const ctHu = valueAt(ct, point.x, point.y);
+          document.getElementById("cursorStatus").textContent =
+            `X ${point.x}  Y ${point.y}  Z ${state.slice + 1} | CBCT ${cbctHu} HU | CT ${ctHu} HU | Δ ${ctHu - cbctHu} HU`;
+        }
+
+        function exportCurrent() {
           const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
+          canvas.width = 1800;
+          canvas.height = 620;
           const ctx = canvas.getContext("2d");
           ctx.fillStyle = "#eef4fa";
-          ctx.fillRect(0, 0, width, height);
-          ["CBCT", "CT", "Heatmap"].forEach((title, index) => {{
-            const x = index * panelWidth + 12;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          const labels = ["CBCT", "CT", state.mode === "blend" ? "Fusion" : "Heatmap"];
+          canvases.forEach((source, index) => {
+            const x = index * 600 + 12;
             ctx.fillStyle = "#122036";
-            ctx.font = "bold 20px Segoe UI, Arial";
-            ctx.fillText(title, x, 28);
-            ctx.drawImage(loaded[index], x, 44, panelWidth - 24, height - 56);
-          }});
+            ctx.font = "bold 22px Segoe UI, Arial";
+            ctx.fillText(labels[index], x, 30);
+            ctx.drawImage(source, x, 48, 576, 540);
+          });
           const link = document.createElement("a");
-          link.download = `compare-slice-${{current + 1}}.png`;
+          link.download = `compare-slice-${state.slice + 1}.png`;
           link.href = canvas.toDataURL("image/png");
           link.click();
-        }};
+        }
 
-        document.getElementById("prev").addEventListener("click", () => step(-1));
-        document.getElementById("next").addEventListener("click", () => step(1));
-        document.getElementById("zoomIn").addEventListener("click", () => zoom(1.2));
-        document.getElementById("zoomOut").addEventListener("click", () => zoom(1 / 1.2));
-        document.getElementById("fit").addEventListener("click", reset);
-        document.getElementById("reset").addEventListener("click", reset);
+        document.getElementById("prev").addEventListener("click", () => stepSlice(-1));
+        document.getElementById("next").addEventListener("click", () => stepSlice(1));
+        document.getElementById("sliceRange").addEventListener("input", (event) => {
+          state.slice = Number(event.target.value);
+          state.draft = null;
+          renderAll();
+        });
+        document.getElementById("sliceNumber").addEventListener("change", (event) => {
+          state.slice = clamp(Number(event.target.value) - 1, 0, total - 1);
+          state.draft = null;
+          renderAll();
+        });
+        document.getElementById("cine").addEventListener("click", (event) => {
+          if (state.cineTimer) {
+            clearInterval(state.cineTimer);
+            state.cineTimer = null;
+            event.target.textContent = "播放";
+          } else {
+            state.cineTimer = setInterval(() => {
+              state.slice = (state.slice + 1) % total;
+              renderAll();
+            }, 120);
+            event.target.textContent = "暂停";
+          }
+        });
+        document.querySelectorAll(".tool").forEach((button) => button.addEventListener("click", () => setTool(button.dataset.tool)));
+        document.querySelectorAll(".preset").forEach((button) => button.addEventListener("click", () => {
+          state.wl = Number(button.dataset.wl);
+          state.ww = Number(button.dataset.ww);
+          document.querySelectorAll(".preset").forEach((item) => item.classList.toggle("active", item === button));
+          renderAll();
+        }));
+        document.getElementById("wlInput").addEventListener("change", (event) => { state.wl = Number(event.target.value); renderAll(); });
+        document.getElementById("wwInput").addEventListener("change", (event) => { state.ww = Math.max(1, Number(event.target.value)); renderAll(); });
+        document.getElementById("heatInput").addEventListener("change", (event) => { state.heatMax = Math.max(1, Number(event.target.value)); renderAll(); });
+        document.getElementById("alphaRange").addEventListener("input", (event) => { state.alpha = Number(event.target.value); renderAll(); });
+        document.getElementById("invert").addEventListener("click", () => { state.invert = !state.invert; renderAll(); });
+        document.getElementById("sync").addEventListener("click", () => { state.sync = !state.sync; renderAll(); });
+        document.getElementById("viewMode").addEventListener("change", (event) => { state.mode = event.target.value; renderAll(); });
+        document.getElementById("zoomIn").addEventListener("click", () => zoom(state.activePanel, 1.2));
+        document.getElementById("zoomOut").addEventListener("click", () => zoom(state.activePanel, 1 / 1.2));
+        document.getElementById("fit").addEventListener("click", () => resetView(state.activePanel, false));
+        document.getElementById("actualSize").addEventListener("click", () => resetView(state.activePanel, true));
+        document.getElementById("clearMeasure").addEventListener("click", () => {
+          state.measurements = [];
+          state.draft = null;
+          document.getElementById("measureStatus").textContent = "-";
+          renderAll();
+        });
         document.getElementById("export").addEventListener("click", exportCurrent);
-        slider.addEventListener("input", (event) => {{
-          current = Number(event.target.value);
-          draw();
-        }});
-        root.addEventListener("keydown", (event) => {{
-          if (event.key === "ArrowLeft") {{
+
+        canvases.forEach((canvas, panel) => {
+          canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+          canvas.addEventListener("wheel", (event) => {
             event.preventDefault();
-            step(-1);
-          }}
-          if (event.key === "ArrowRight") {{
-            event.preventDefault();
-            step(1);
-          }}
-          if (event.key === "+" || event.key === "=") {{
-            event.preventDefault();
-            zoom(1.2);
-          }}
-          if (event.key === "-") {{
-            event.preventDefault();
-            zoom(1 / 1.2);
-          }}
-          if (event.key === "0") {{
-            event.preventDefault();
-            reset();
-          }}
-        }});
-        stages.forEach((stage) => {{
-          stage.addEventListener("wheel", (event) => {{
-            event.preventDefault();
-            if (event.ctrlKey) {{
-              zoom(event.deltaY < 0 ? 1.12 : 1 / 1.12);
-            }} else {{
-              step(event.deltaY > 0 ? 1 : -1);
-            }}
-          }}, {{ passive: false }});
-          stage.addEventListener("pointerdown", (event) => {{
-            dragging = true;
-            dragStart = {{ x: event.clientX, y: event.clientY, offsetX, offsetY }};
-            stage.setPointerCapture(event.pointerId);
-            stages.forEach((item) => item.classList.add("dragging"));
-            root.focus();
-          }});
-          stage.addEventListener("pointermove", (event) => {{
-            if (!dragging || !dragStart) return;
-            offsetX = dragStart.offsetX + event.clientX - dragStart.x;
-            offsetY = dragStart.offsetY + event.clientY - dragStart.y;
-            applyTransform();
-          }});
-          stage.addEventListener("pointerup", () => {{
-            dragging = false;
-            dragStart = null;
-            stages.forEach((item) => item.classList.remove("dragging"));
-          }});
-          stage.addEventListener("dblclick", reset);
-        }});
-        draw();
-        root.focus();
-      }})();
+            if (event.ctrlKey) zoom(panel, event.deltaY < 0 ? 1.12 : 1 / 1.12);
+            else stepSlice(event.deltaY > 0 ? 1 : -1);
+          }, { passive: false });
+          canvas.addEventListener("pointerdown", (event) => {
+            state.activePanel = panel;
+            const point = imagePoint(panel, event);
+            state.dragging = {
+              panel,
+              x: event.clientX,
+              y: event.clientY,
+              startPoint: point,
+              startViews: viewStates.map((view) => ({ ...view })),
+              startWl: state.wl,
+              startWw: state.ww,
+              forcedWindow: event.button === 2,
+            };
+            canvas.setPointerCapture(event.pointerId);
+            canvas.classList.add("dragging");
+            if (point && (state.tool === "line" || state.tool === "roi")) {
+              state.draft = { type: state.tool, start: point, end: point, slice: state.slice };
+            }
+            document.getElementById("viewer").focus();
+          });
+          canvas.addEventListener("pointermove", (event) => {
+            const point = imagePoint(panel, event);
+            updateCursor(point);
+            if (!state.dragging) return;
+            const dx = event.clientX - state.dragging.x;
+            const dy = event.clientY - state.dragging.y;
+            if (state.dragging.forcedWindow || state.tool === "window") {
+              state.wl = state.dragging.startWl + dx * 2;
+              state.ww = Math.max(1, state.dragging.startWw - dy * 4);
+              renderAll();
+              return;
+            }
+            if (state.tool === "pan") {
+              targetPanels(panel).forEach((index) => {
+                viewStates[index].offsetX = state.dragging.startViews[index].offsetX + dx * (window.devicePixelRatio || 1);
+                viewStates[index].offsetY = state.dragging.startViews[index].offsetY + dy * (window.devicePixelRatio || 1);
+              });
+              renderAll();
+              return;
+            }
+            if (point && state.draft && (state.tool === "line" || state.tool === "roi")) {
+              state.draft.end = point;
+              renderAll();
+            }
+          });
+          canvas.addEventListener("pointerup", () => {
+            if (state.draft) finalizeMeasure(state.draft);
+            state.dragging = null;
+            canvas.classList.remove("dragging");
+            renderAll();
+          });
+          canvas.addEventListener("dblclick", () => resetView(panel, false));
+        });
+
+        document.getElementById("viewer").addEventListener("keydown", (event) => {
+          if (["ArrowRight", "ArrowDown"].includes(event.key)) { event.preventDefault(); stepSlice(1); }
+          if (["ArrowLeft", "ArrowUp"].includes(event.key)) { event.preventDefault(); stepSlice(-1); }
+          if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(state.activePanel, 1.2); }
+          if (event.key === "-") { event.preventDefault(); zoom(state.activePanel, 1 / 1.2); }
+          if (event.key === "0") { event.preventDefault(); resetView(state.activePanel, false); }
+          if (event.key.toLowerCase() === "w") { event.preventDefault(); setTool("window"); }
+          if (event.key.toLowerCase() === "p") { event.preventDefault(); setTool("pan"); }
+          if (event.key.toLowerCase() === "l") { event.preventDefault(); setTool("line"); }
+          if (event.key.toLowerCase() === "r") { event.preventDefault(); setTool("roi"); }
+        });
+        window.addEventListener("resize", renderAll);
+        renderAll();
+      })();
     </script>
     """
-    components.html(html, height=835, scrolling=False)
+    html = (
+        template.replace("__PAYLOAD__", payload_json)
+        .replace("__INITIAL__", str(initial_index))
+        .replace("__ICON__", _viewer_icon())
+    )
+    components.html(html, height=960, scrolling=False)
 
 
 def _viewer_icon():
@@ -578,64 +824,22 @@ ct_info = _nifti_volume(str(DEMO_CT_PATH), ct_stamp)
 if cbct_info["shape"] != ct_info["shape"]:
     st.warning("当前序列尺寸不一致。")
 
-preset_cols = st.columns([1.0, 0.8, 0.8, 4.0])
-with preset_cols[0]:
-    preset_key = st.selectbox(
-        "窗",
-        list(WINDOW_PRESETS.keys()),
-        format_func=lambda key: WINDOW_PRESETS[key]["label"],
-        label_visibility="collapsed",
-    )
-with preset_cols[1]:
-    window_level = st.number_input(
-        "WL",
-        value=float(WINDOW_PRESETS[preset_key]["wl"]),
-        step=10.0,
-        format="%.0f",
-        label_visibility="collapsed",
-    )
-with preset_cols[2]:
-    window_width = st.number_input(
-        "WW",
-        value=float(WINDOW_PRESETS[preset_key]["ww"]),
-        min_value=1.0,
-        step=10.0,
-        format="%.0f",
-        label_visibility="collapsed",
-    )
-
-window_min, window_max = _window_bounds(window_level, window_width)
-
-frames, slice_stats, initial_index = _viewer_payload(
-    str(DEMO_CBCT_PATH),
-    str(DEMO_CT_PATH),
-    cbct_stamp,
-    ct_stamp,
-    float(window_min),
-    float(window_max),
-    VIEWER_RENDER_VERSION,
-)
-volume_stats = _volume_metrics(str(DEMO_CBCT_PATH), str(DEMO_CT_PATH), cbct_stamp, ct_stamp, float(window_min), float(window_max))
+payload = _canvas_payload(str(DEMO_CBCT_PATH), str(DEMO_CT_PATH), cbct_stamp, ct_stamp, VIEWER_RENDER_VERSION)
+initial_index = int(payload["shape"]["slices"] // 2)
+volume_stats = payload["volumeStats"]
 
 detail_grid(
     [
         ("CBCT", DEMO_CBCT_PATH.name),
         ("CT", DEMO_CT_PATH.name),
         ("尺寸", " x ".join(map(str, cbct_info["shape"]))),
-        ("切片", len(frames)),
+        ("切片", payload["shape"]["slices"]),
+        ("Spacing", f"{payload['spacing']['x']:.3f} / {payload['spacing']['y']:.3f} / {payload['spacing']['z']:.3f}"),
         ("更新", _file_modified_text(DEMO_CT_PATH)),
+        ("SSIM", f"{volume_stats['ssim']:.3f}"),
+        ("MAE HU", f"{volume_stats['mae_hu']:.1f}"),
     ]
 )
 
 section_header("影像对比")
-_viewer_component(frames, slice_stats, initial_index)
-
-section_header("全体积指标")
-metric_cards(
-    [
-        {"label": "SSIM", "value": f"{volume_stats['ssim']:.3f}", "accent": "#075aaa"},
-        {"label": "MAE HU", "value": _format_metric(volume_stats["mae_hu"], 1), "accent": "#0f9f95"},
-        {"label": "RMSE HU", "value": _format_metric(volume_stats["rmse_hu"], 1), "accent": "#7c3aed"},
-        {"label": "PSNR dB", "value": _format_metric(volume_stats["psnr_db"], 1), "accent": "#17864b"},
-    ]
-)
+_viewer_component(payload, initial_index)
