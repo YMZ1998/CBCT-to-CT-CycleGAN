@@ -1,0 +1,25 @@
+import unittest
+from pathlib import Path
+
+
+COMPARE_PAGE = Path(__file__).resolve().parents[1] / "pages" / "05_Compare.py"
+
+
+class CompareViewerControlsTests(unittest.TestCase):
+    def test_viewer_exposes_fast_slice_navigation(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            'id="first"',
+            'id="last"',
+            'id="sliceStep"',
+            'event.key === "Home"',
+            'event.key === "End"',
+            'event.key === "PageDown"',
+            'event.key === "PageUp"',
+        ):
+            self.assertIn(token, source)
+
+
+if __name__ == "__main__":
+    unittest.main()

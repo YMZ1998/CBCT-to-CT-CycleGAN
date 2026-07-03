@@ -139,7 +139,8 @@ def _viewer_component(payload_url, initial_index):
         padding: 0 6px;
         color: #122036;
       }
-      #sliceNumber { width: 66px; }
+      #sliceNumber { width: 60px; }
+      #sliceStep { width: 48px; }
       #alphaRange { width: 120px; }
       .readout {
         min-width: 60px;
@@ -264,10 +265,13 @@ def _viewer_component(payload_url, initial_index):
       <div class="toolbar">
         <div class="group">
           <span class="label">切层</span>
-          <button id="prev" type="button">上一层</button>
+          <button id="first" type="button">首</button>
+          <button id="prev" type="button">上</button>
           <input id="sliceRange" type="range" min="0" max="0" step="1" />
           <input id="sliceNumber" type="number" min="1" value="1" />
-          <button id="next" type="button">下一层</button>
+          <button id="next" type="button">下</button>
+          <button id="last" type="button">末</button>
+          <span class="label">步</span><input id="sliceStep" type="number" min="1" value="10" />
           <button id="cine" type="button">播放</button>
           <span class="readout" id="sliceReadout"></span>
         </div>
@@ -624,10 +628,18 @@ def _viewer_component(payload_url, initial_index):
           renderImmediate();
         }
 
-        function stepSlice(delta) {
-          state.slice = clamp(state.slice + delta, 0, total - 1);
+        function setSlice(index) {
+          state.slice = clamp(index, 0, total - 1);
           state.draft = null;
           renderAll();
+        }
+
+        function stepSlice(delta) {
+          setSlice(state.slice + delta);
+        }
+
+        function sliceStep() {
+          return clamp(Number(document.getElementById("sliceStep").value) || 10, 1, Math.max(total - 1, 1));
         }
 
         function zoom(panel, factor) {
@@ -726,17 +738,15 @@ def _viewer_component(payload_url, initial_index):
           link.click();
         }
 
+        document.getElementById("first").addEventListener("click", () => setSlice(0));
         document.getElementById("prev").addEventListener("click", () => stepSlice(-1));
         document.getElementById("next").addEventListener("click", () => stepSlice(1));
+        document.getElementById("last").addEventListener("click", () => setSlice(total - 1));
         document.getElementById("sliceRange").addEventListener("input", (event) => {
-          state.slice = Number(event.target.value);
-          state.draft = null;
-          renderAll();
+          setSlice(Number(event.target.value));
         });
         document.getElementById("sliceNumber").addEventListener("change", (event) => {
-          state.slice = clamp(Number(event.target.value) - 1, 0, total - 1);
-          state.draft = null;
-          renderAll();
+          setSlice(Number(event.target.value) - 1);
         });
         document.getElementById("cine").addEventListener("click", (event) => {
           if (state.cineTimer) {
@@ -841,6 +851,10 @@ def _viewer_component(payload_url, initial_index):
         document.getElementById("viewer").addEventListener("keydown", (event) => {
           if (["ArrowRight", "ArrowDown"].includes(event.key)) { event.preventDefault(); stepSlice(1); }
           if (["ArrowLeft", "ArrowUp"].includes(event.key)) { event.preventDefault(); stepSlice(-1); }
+          if (event.key === "PageDown") { event.preventDefault(); stepSlice(sliceStep()); }
+          if (event.key === "PageUp") { event.preventDefault(); stepSlice(-sliceStep()); }
+          if (event.key === "Home") { event.preventDefault(); setSlice(0); }
+          if (event.key === "End") { event.preventDefault(); setSlice(total - 1); }
           if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(state.activePanel, 1.2); }
           if (event.key === "-") { event.preventDefault(); zoom(state.activePanel, 1 / 1.2); }
           if (event.key === "0") { event.preventDefault(); resetView(state.activePanel, false); }
