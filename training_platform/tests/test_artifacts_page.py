@@ -16,12 +16,14 @@ class ArtifactsPageTests(unittest.TestCase):
         self.assertIn("st.expander(\"产物诊断\")", source)
         self.assertNotIn('st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)', source)
 
-    def test_exported_onnx_uses_business_table(self):
+    def test_exported_models_use_business_rows(self):
         source = ARTIFACTS_PAGE.read_text(encoding="utf-8")
 
-        self.assertIn("onnx_rows", source)
-        self.assertIn('"模型文件"', source)
-        self.assertIn("st.expander(\"ONNX 诊断\")", source)
+        self.assertIn("export_rows", source)
+        self.assertIn('"安装端模型"', source)
+        self.assertIn("run_row(export_title", source)
+        self.assertIn("st.expander(\"导出诊断\")", source)
+        self.assertNotIn("st.dataframe(pd.DataFrame(onnx_rows)", source)
         self.assertNotIn('"path": str(path)', source)
 
     def test_artifacts_default_copy_uses_product_language(self):

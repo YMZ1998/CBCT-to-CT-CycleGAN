@@ -355,10 +355,10 @@ def raw_pair_view(pair, anatomy, window_min, window_max, alpha=0.5, size=512):
     stats = metric_stats(pair["b"], pair["a"], data_range=max(float(window_max) - float(window_min), 1.0))
 
     panels = [
-        labeled_panel(unit_to_rgb(real_a), "real_A | CBCT", Path(pair["a_path"]).name, size=size),
-        labeled_panel(unit_to_rgb(real_b), "real_B | CT", Path(pair["b_path"]).name, size=size),
-        labeled_panel(overlay, "Overlay", "green=CBCT, red=CT", size=size),
-        labeled_panel(heatmap, "Abs diff", f"p99={np.percentile(diff, 99):.1f} HU", size=size),
+        labeled_panel(unit_to_rgb(real_a), "CBCT", "输入影像", size=size),
+        labeled_panel(unit_to_rgb(real_b), "CT", "参考影像", size=size),
+        labeled_panel(overlay, "融合预览", "CBCT / CT", size=size),
+        labeled_panel(heatmap, "Heatmap", f"p99={np.percentile(diff, 99):.1f} HU", size=size),
     ]
     return panels, stats
 
@@ -372,11 +372,11 @@ def normalized_result_view(real_a_hu, fake_b_unit, real_b_hu, anatomy, alpha=0.5
     stats = metric_stats(real_b_unit, fake_b_unit, data_range=1.0)
 
     panels = [
-        labeled_panel(unit_to_rgb(real_a_unit), "real_A | CBCT", "model input", size=size),
-        labeled_panel(unit_to_rgb(fake_b_unit), "fake_B | generated CT", "model output", size=size),
-        labeled_panel(unit_to_rgb(real_b_unit), "real_B | CT", "target", size=size),
-        labeled_panel(heatmap, "Abs diff", f"p99={np.percentile(diff, 99):.4f}", size=size),
-        labeled_panel(overlay, "Overlay", "green=CT, red=fake CT", size=size),
+        labeled_panel(unit_to_rgb(real_a_unit), "CBCT", "输入影像", size=size),
+        labeled_panel(unit_to_rgb(fake_b_unit), "CT 输出", "输出影像", size=size),
+        labeled_panel(unit_to_rgb(real_b_unit), "CT", "参考影像", size=size),
+        labeled_panel(heatmap, "Heatmap", f"p99={np.percentile(diff, 99):.4f}", size=size),
+        labeled_panel(overlay, "融合预览", "CT / 输出", size=size),
     ]
     return panels, stats
 

@@ -117,12 +117,14 @@ if export_dir.exists():
     onnx_files = sorted(export_dir.glob("*.onnx"))
     if onnx_files:
         st.markdown("### 已导出模型")
-        onnx_rows = [{
-            "模型文件": path.name,
+        export_rows = [{
+            "title": "安装端模型",
             "大小 MB": round(path.stat().st_size / 1024 / 1024, 2),
         } for path in onnx_files]
-        st.dataframe(pd.DataFrame(onnx_rows), width="stretch", hide_index=True)
-        with st.expander("ONNX 诊断"):
+        for index, row in enumerate(export_rows, start=1):
+            export_title = row["title"] if len(export_rows) == 1 else f"{row['title']} {index}"
+            run_row(export_title, f"类型 导出模型 · 大小 {row['大小 MB']} MB", status="completed")
+        with st.expander("导出诊断"):
             st.dataframe(pd.DataFrame([{
                 "file": path.name,
                 "size_mb": round(path.stat().st_size / 1024 / 1024, 2),

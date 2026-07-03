@@ -34,9 +34,9 @@ def _panel(array, label, size=256):
 
 def _compose_preview(real_a, fake_b, real_b, output_path):
     panels = [
-        _panel(real_a, "real_A | CBCT"),
-        _panel(fake_b, "fake_B | pseudo CT"),
-        _panel(real_b, "real_B | CT"),
+        _panel(real_a, "CBCT"),
+        _panel(fake_b, "CT 输出"),
+        _panel(real_b, "CT"),
     ]
     combined = Image.new("RGB", (sum(panel.width for panel in panels), panels[0].height), (12, 16, 22))
     x = 0
@@ -90,4 +90,3 @@ def generate_run_preview(experiment, dataset, count=3, device="auto"):
             _compose_preview(real_a, np.clip(fake_b, 0, 1), real_b, output_path)
             saved.append(str(output_path))
     return saved
-
