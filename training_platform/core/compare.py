@@ -189,9 +189,71 @@ def _draw_tool_icon(draw, x, y, index, fill):
             draw.ellipse((cx + dx - 2, cy - 2, cx + dx + 2, cy + 2), fill=fill)
 
 
+def _crop_content_region(image, heatmap=False):
+    array = np.asarray(image.convert("RGB"))
+    height, width = array.shape[:2]
+    edge = max(8, min(height, width) // 12)
+    corners = np.concatenate(
+        [
+            array[:edge, :edge].reshape(-1, 3),
+            array[:edge, -edge:].reshape(-1, 3),
+            array[-edge:, :edge].reshape(-1, 3),
+            array[-edge:, -edge:].reshape(-1, 3),
+        ],
+        axis=0,
+    ).astype(np.float32)
+    background = np.median(corners, axis=0)
+    delta = np.linalg.norm(array.astype(np.float32) - background, axis=2)
+    gray = array.astype(np.float32).mean(axis=2)
+    if heatmap:
+        mask = delta > 32.0
+    else:
+        foreground = gray[gray > 4.0]
+        threshold = 20.0
+        if foreground.size:
+            threshold = max(threshold, float(np.percentile(foreground, 65)) * 0.34)
+        mask = gray > threshold
+
+    min_col_pixels = max(6, int(height * 0.035))
+    min_row_pixels = max(6, int(width * 0.035))
+    rows = np.where(mask.sum(axis=1) >= min_row_pixels)[0]
+    cols = np.where(mask.sum(axis=0) >= min_col_pixels)[0]
+    if rows.size < height * 0.05 or cols.size < width * 0.05:
+        return image
+
+    left, right = int(cols.min()), int(cols.max()) + 1
+    top, bottom = int(rows.min()), int(rows.max()) + 1
+    crop_w = right - left
+    crop_h = bottom - top
+    if crop_w < width * 0.12 or crop_h < height * 0.12:
+        return image
+
+    pad_x = max(10, int(crop_w * (0.10 if heatmap else 0.14)))
+    pad_y = max(10, int(crop_h * (0.10 if heatmap else 0.14)))
+    left = max(0, left - pad_x)
+    right = min(width, right + pad_x)
+    top = max(0, top - pad_y)
+    bottom = min(height, bottom + pad_y)
+
+    return image.crop((left, top, right, bottom))
+
+
+def _center_zoom(image, zoom):
+    zoom = float(zoom)
+    if zoom <= 1.0:
+        return image
+    width, height = image.size
+    crop_w = max(1, int(width / zoom))
+    crop_h = max(1, int(height / zoom))
+    left = max(0, (width - crop_w) // 2)
+    top = max(0, (height - crop_h) // 2)
+    return image.crop((left, top, left + crop_w, top + crop_h))
+
+
 def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, height=560):
-    image = image.convert("RGB")
-    image.thumbnail((430, 430), Image.Resampling.BILINEAR)
+    image = _crop_content_region(image.convert("RGB"), heatmap=heatmap)
+    image = _center_zoom(image, 1.10 if heatmap else 1.16)
+    image.thumbnail((590, 452), Image.Resampling.LANCZOS)
 
     canvas = Image.new("RGB", (width, height), (5, 10, 17))
     draw = ImageDraw.Draw(canvas)
@@ -210,8 +272,8 @@ def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, h
     draw.text((86, 50), str(subtitle), fill=(157, 171, 189), font=_font(13))
     draw.text((186, 50), "512 x 512   |   WW: 1500   WL: -600", fill=(135, 150, 169), font=_font(13))
 
-    image_x = 92 + (width - 132 - image.width) // 2
-    image_y = 96 + (height - 144 - image.height) // 2
+    image_x = 80 + (width - 134 - image.width) // 2
+    image_y = 76 + (height - 116 - image.height) // 2
     canvas.paste(image, (image_x, image_y))
 
     cx = 92 + (width - 132) // 2
@@ -220,12 +282,6 @@ def clinical_viewer_panel(image, title, subtitle="", heatmap=False, width=720, h
     draw.text((cx - 5, height - 40), "P", fill=(242, 247, 255), font=_font(15, bold=True))
     draw.text((80, cy - 8), "R", fill=(242, 247, 255), font=_font(15, bold=True))
     draw.text((width - 42, cy - 8), "L", fill=(242, 247, 255), font=_font(15, bold=True))
-
-    bar_x, bar_y = width - 154, height - 48
-    draw.line((bar_x, bar_y, bar_x + 104, bar_y), fill=(236, 242, 248), width=2)
-    draw.line((bar_x, bar_y - 7, bar_x, bar_y + 7), fill=(236, 242, 248), width=2)
-    draw.line((bar_x + 104, bar_y - 7, bar_x + 104, bar_y + 7), fill=(236, 242, 248), width=2)
-    draw.text((bar_x + 45, bar_y - 24), "10 cm", fill=(236, 242, 248), font=_font(12))
 
     if heatmap:
         legend_x, legend_y, legend_h = width - 42, 152, 150

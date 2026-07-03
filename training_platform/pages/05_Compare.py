@@ -1,10 +1,14 @@
+import base64
+import json
 import math
 import random
+from io import BytesIO
 from html import escape
 from pathlib import Path
 
 import numpy as np
 import streamlit as st
+import streamlit.components.v1 as components
 
 from training_platform.core import jobs
 from training_platform.core.compare import (
@@ -30,8 +34,8 @@ from training_platform.core.store import load_state
 from training_platform.core.ui import configure_page
 
 
-DEMO_CBCT_PATH = PROJECT_ROOT / "installer" / "result2" / "origin_cbct.nii.gz"
-DEMO_PREDICT_PATH = PROJECT_ROOT / "installer" / "result2" / "predict.nii.gz"
+DEMO_CBCT_PATH = PROJECT_ROOT / "installer" / "result" / "origin_cbct.nii.gz"
+DEMO_PREDICT_PATH = PROJECT_ROOT / "installer" / "result" / "predict.nii.gz"
 
 
 def _safe(value):
@@ -49,54 +53,118 @@ def _metric_text(value, digits=4):
     return f"{value:.{digits}f}"
 
 
-@st.cache_data(show_spinner=False)
-def _nifti_info(path):
+def _file_stamp(path):
+    return int(Path(path).stat().st_mtime_ns)
+
+
+@st.cache_resource(show_spinner=False)
+def _nifti_volume(path, stamp):
     import nibabel as nib
 
     image = nib.load(str(path))
+    volume = np.asarray(image.dataobj, dtype=np.float32)
     return {
+        "volume": volume,
         "shape": tuple(int(v) for v in image.shape[:3]),
         "dtype": str(image.get_data_dtype()),
         "zooms": tuple(float(v) for v in image.header.get_zooms()[:3]),
     }
 
 
-@st.cache_data(show_spinner=False, max_entries=32)
-def _nifti_slice(path, index, axis="axial"):
-    import nibabel as nib
+def _nifti_info(path, stamp):
+    volume_info = _nifti_volume(path, stamp)
+    return {
+        "shape": volume_info["shape"],
+        "dtype": volume_info["dtype"],
+        "zooms": volume_info["zooms"],
+    }
 
-    image = nib.load(str(path))
-    data = image.dataobj
-    shape = image.shape[:3]
+
+def _nifti_slice(path, stamp, index, axis="axial"):
+    volume_info = _nifti_volume(path, stamp)
+    data = volume_info["volume"]
+    shape = volume_info["shape"]
     index = int(index)
     if axis == "coronal":
         index = max(0, min(index, shape[1] - 1))
-        array = np.asarray(data[:, index, :], dtype=np.float32)
+        array = data[:, index, :]
         array = np.flipud(array.T)
     elif axis == "sagittal":
         index = max(0, min(index, shape[0] - 1))
-        array = np.asarray(data[index, :, :], dtype=np.float32)
+        array = data[index, :, :]
         array = np.flipud(array.T)
     else:
         index = max(0, min(index, shape[2] - 1))
-        array = np.asarray(data[:, :, index], dtype=np.float32)
+        array = data[:, :, index]
         array = array.T
-    return np.squeeze(array)
+    return np.squeeze(array).copy()
 
 
-def _demo_panels(cbct_slice, predict_slice, window_min, window_max, alpha):
+def _demo_panels(cbct_slice, predict_slice, window_min, window_max):
     cbct_unit = window_to_unit(cbct_slice, window_min, window_max)
     predict_unit = window_to_unit(predict_slice, window_min, window_max)
     heatmap, _ = difference_heatmap(cbct_unit, predict_unit)
-    overlay = blend_units(cbct_unit, predict_unit, alpha=alpha)
     stats = metric_stats(cbct_unit, predict_unit, data_range=1.0)
     panels = [
         clinical_viewer_panel(unit_to_rgb(cbct_unit), "CBCT", "输入序列"),
         clinical_viewer_panel(unit_to_rgb(predict_unit), "CT", "重建序列"),
         clinical_viewer_panel(heatmap, "Heatmap", "伪影评分", heatmap=True),
-        clinical_viewer_panel(overlay, "融合预览", "配准叠加"),
     ]
     return panels, stats
+
+
+def _jpeg_bytes(image, quality=90):
+    buffer = BytesIO()
+    image.convert("RGB").save(buffer, format="JPEG", quality=quality, optimize=False, progressive=False)
+    return buffer.getvalue()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _demo_frame_payload(
+    cbct_path,
+    predict_path,
+    cbct_stamp,
+    predict_stamp,
+    axis,
+    window_min,
+    window_max,
+):
+    volume_info = _nifti_volume(cbct_path, cbct_stamp)
+    shape = volume_info["shape"]
+    axis_size = {"sagittal": shape[0], "coronal": shape[1], "axial": shape[2]}[axis]
+    frames = []
+    stats = None
+    middle = axis_size // 2
+    for index in range(axis_size):
+        cbct_slice = _nifti_slice(cbct_path, cbct_stamp, index, axis)
+        predict_slice = _nifti_slice(predict_path, predict_stamp, index, axis)
+        panels, slice_stats = _demo_panels(cbct_slice, predict_slice, window_min, window_max)
+        if index == middle:
+            stats = slice_stats
+        frames.append(
+            [
+                "data:image/jpeg;base64," + base64.b64encode(_jpeg_bytes(panel, quality=84)).decode("ascii")
+                for panel in panels
+            ]
+        )
+    return frames, stats or {}
+
+
+@st.cache_data(show_spinner=False, max_entries=48)
+def _demo_panels_for_slice(
+    cbct_path,
+    predict_path,
+    cbct_stamp,
+    predict_stamp,
+    index,
+    axis,
+    window_min,
+    window_max,
+):
+    cbct_slice = _nifti_slice(cbct_path, cbct_stamp, index, axis)
+    predict_slice = _nifti_slice(predict_path, predict_stamp, index, axis)
+    panels, stats = _demo_panels(cbct_slice, predict_slice, window_min, window_max)
+    return [_jpeg_bytes(panel) for panel in panels], stats
 
 
 def _svg_icon(name, class_name="rt-nav-ico"):
@@ -887,7 +955,7 @@ def _image_triptych(panels, titles, filename, slice_position=54, show_download=T
                 pos = min(88, max(12, slice_position + idx * 6))
                 st.markdown(f'<div class="rt-slice" style="--pos:{pos}%"></div>', unsafe_allow_html=True)
 
-    if show_download:
+    if show_download and all(hasattr(panel, "width") for panel in panels):
         st.download_button(
             "导出当前视图",
             data=image_to_png_bytes(compose_panels(panels, gap=4, background=(248, 250, 252))),
@@ -903,6 +971,162 @@ def _image_triptych(panels, titles, filename, slice_position=54, show_download=T
         for tab, panel in zip(tabs, extra):
             with tab:
                 st.image(panel, width="stretch")
+
+
+def _clinical_viewer_component(frames, initial_index, axis_size):
+    frames_json = json.dumps(frames, ensure_ascii=False)
+    html = f"""
+    <style>
+      html, body {{
+        margin: 0;
+        padding: 0;
+        background: #f3f7fb;
+        color: #122036;
+        font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+      }}
+      .rt-client-viewer {{
+        width: 100%;
+        box-sizing: border-box;
+      }}
+      .rt-client-toolbar {{
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 12px 0;
+        padding: 10px 14px;
+        background: #ffffff;
+        border: 1px solid #d7e2ee;
+        border-radius: 8px;
+        box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
+      }}
+      .rt-client-heading {{
+        color: #667589;
+        font-size: 13px;
+        font-weight: 800;
+        white-space: nowrap;
+      }}
+      .rt-client-button {{
+        height: 34px;
+        min-width: 74px;
+        border: 1px solid #cfdce9;
+        border-radius: 7px;
+        background: #ffffff;
+        color: #075aaa;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }}
+      .rt-client-button:hover {{
+        background: #eaf4ff;
+      }}
+      .rt-client-range {{
+        flex: 1;
+        accent-color: #0b66b7;
+      }}
+      .rt-client-readout {{
+        width: 88px;
+        text-align: right;
+        color: #075aaa;
+        font-size: 14px;
+        font-weight: 860;
+      }}
+      .rt-client-grid {{
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }}
+      .rt-client-title {{
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: #122036;
+        font-size: 16px;
+        font-weight: 860;
+        margin: 0 0 8px 0;
+        padding: 0 10px;
+      }}
+      .rt-client-title svg {{
+        width: 20px;
+        height: 20px;
+        color: #075aaa;
+        flex: 0 0 20px;
+      }}
+      .rt-client-frame {{
+        background: #ffffff;
+        border: 1px solid #d7e2ee;
+        border-radius: 8px;
+        padding: 6px;
+        box-shadow: 0 12px 28px rgba(31, 74, 118, 0.08);
+      }}
+      .rt-client-frame img {{
+        width: 100%;
+        display: block;
+        background: #000000;
+      }}
+      @media (max-width: 1000px) {{
+        .rt-client-grid {{
+          grid-template-columns: 1fr;
+        }}
+      }}
+    </style>
+    <div class="rt-client-viewer">
+      <div class="rt-client-toolbar">
+        <div class="rt-client-heading">切层浏览</div>
+        <button class="rt-client-button" id="rtPrev" type="button">上一层</button>
+        <input class="rt-client-range" id="rtSlice" type="range" min="0" max="{axis_size - 1}" step="1" value="{initial_index}" />
+        <button class="rt-client-button" id="rtNext" type="button">下一层</button>
+        <div class="rt-client-readout" id="rtReadout"></div>
+      </div>
+      <div class="rt-client-grid">
+        <div>
+          <div class="rt-client-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7l8 4 8-4-8-4Z"></path><path d="m4 12 8 4 8-4"></path><path d="m4 17 8 4 8-4"></path></svg>CBCT</div>
+          <div class="rt-client-frame"><img id="rtImg0" alt="CBCT" /></div>
+        </div>
+        <div>
+          <div class="rt-client-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7l8 4 8-4-8-4Z"></path><path d="m4 12 8 4 8-4"></path><path d="m4 17 8 4 8-4"></path></svg>CT</div>
+          <div class="rt-client-frame"><img id="rtImg1" alt="CT" /></div>
+        </div>
+        <div>
+          <div class="rt-client-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7l8 4 8-4-8-4Z"></path><path d="m4 12 8 4 8-4"></path><path d="m4 17 8 4 8-4"></path></svg>Heatmap</div>
+          <div class="rt-client-frame"><img id="rtImg2" alt="Heatmap" /></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (() => {{
+        const frames = {frames_json};
+        const total = frames.length;
+        let current = Math.min(Math.max({initial_index}, 0), total - 1);
+        const slider = document.getElementById("rtSlice");
+        const readout = document.getElementById("rtReadout");
+        const images = [0, 1, 2].map((index) => document.getElementById(`rtImg${{index}}`));
+        const draw = () => {{
+          const frame = frames[current];
+          images.forEach((image, index) => {{
+            image.src = frame[index];
+          }});
+          slider.value = current;
+          readout.textContent = `${{current + 1}}/${{total}}`;
+        }};
+        const step = (delta) => {{
+          current = Math.min(Math.max(current + delta, 0), total - 1);
+          draw();
+        }};
+        document.getElementById("rtPrev").addEventListener("click", () => step(-1));
+        document.getElementById("rtNext").addEventListener("click", () => step(1));
+        slider.addEventListener("input", (event) => {{
+          current = Number(event.target.value);
+          draw();
+        }});
+        window.addEventListener("keydown", (event) => {{
+          if (event.key === "ArrowLeft") step(-1);
+          if (event.key === "ArrowRight") step(1);
+        }});
+        draw();
+      }})();
+    </script>
+    """
+    components.html(html, height=620, scrolling=False)
 
 
 def _bottom_panels(params, stats, mode):
@@ -952,19 +1176,23 @@ def _bottom_panels(params, stats, mode):
 
 configure_page("Compare")
 ensure_workspace()
-jobs.refresh_jobs()
 _rt_ai_css()
 _sidebar_menu()
 
-datasets = scan_datasets(update_registry=True)
-state = load_state()
-experiments = state["experiments"]
-dataset_options = {f"{item['name']} ({item['source']})": item for item in datasets}
+source = "Clinical series"
+datasets = []
+experiments = {}
+dataset_options = {}
+
+if source != "Clinical series":
+    jobs.refresh_jobs()
+    datasets = scan_datasets(update_registry=True)
+    state = load_state()
+    experiments = state["experiments"]
+    dataset_options = {f"{item['name']} ({item['source']})": item for item in datasets}
 
 _topbar()
 status_slot = st.empty()
-
-source = "Clinical series"
 
 if source != "Clinical series" and not datasets:
     st.warning("No processed datasets found.")
@@ -978,21 +1206,29 @@ if source == "Clinical series":
         _close_frame()
         st.stop()
 
-    cbct_info = _nifti_info(str(DEMO_CBCT_PATH))
-    predict_info = _nifti_info(str(DEMO_PREDICT_PATH))
+    cbct_stamp = _file_stamp(DEMO_CBCT_PATH)
+    predict_stamp = _file_stamp(DEMO_PREDICT_PATH)
+    cbct_info = _nifti_info(str(DEMO_CBCT_PATH), cbct_stamp)
+    predict_info = _nifti_info(str(DEMO_PREDICT_PATH), predict_stamp)
     shape = cbct_info["shape"]
     if predict_info["shape"] != shape:
         st.warning("当前序列一致性检查未通过，请重新同步影像序列。")
 
-    view_options = {"横断面": "axial", "冠状面": "coronal", "矢状面": "sagittal"}
-    view_label, axis_label, axis_size, slice_index = _viewer_controls(view_options, shape)
+    axis_label = "axial"
+    axis_size = shape[2]
+    slice_index = axis_size // 2
     window_min = -800.0
     window_max = 1500.0
-    alpha = 0.5
 
-    cbct_slice = _nifti_slice(str(DEMO_CBCT_PATH), slice_index, axis_label)
-    predict_slice = _nifti_slice(str(DEMO_PREDICT_PATH), slice_index, axis_label)
-    panels, stats = _demo_panels(cbct_slice, predict_slice, window_min, window_max, alpha)
+    frames, stats = _demo_frame_payload(
+        str(DEMO_CBCT_PATH),
+        str(DEMO_PREDICT_PATH),
+        cbct_stamp,
+        predict_stamp,
+        axis_label,
+        window_min,
+        window_max,
+    )
 
     with status_slot.container():
         _status_row(
@@ -1002,13 +1238,7 @@ if source == "Clinical series":
             status="已生成",
             generated_at="2025-05-27 10:52:31",
         )
-    _image_triptych(
-        panels[:3],
-        ["CBCT", "CT", "Heatmap"],
-        f"rt_ai_vct_{axis_label}_{slice_index:04d}.png",
-        show_download=False,
-        show_slice_bars=False,
-    )
+    _clinical_viewer_component(frames, slice_index, axis_size)
     _bottom_panels(
         [
             ("重建协议", "vCT-TX02 Thorax"),
