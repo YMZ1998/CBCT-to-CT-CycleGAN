@@ -25,11 +25,14 @@ class UiTests(unittest.TestCase):
     def test_global_shell_uses_compact_spacing(self):
         source = UI_SOURCE.read_text(encoding="utf-8")
 
-        self.assertIn("height: 48px;", source)
-        self.assertIn("padding: 10px 14px;", source)
-        self.assertIn("min-height: 68px;", source)
-        self.assertIn("padding: 9px 12px;", source)
-        self.assertIn("min-height: 2.15rem;", source)
+        self.assertIn("height: 44px;", source)
+        self.assertIn("padding: 8px 12px;", source)
+        self.assertIn("gap: 6px;", source)
+        self.assertIn("min-height: 60px;", source)
+        self.assertIn("padding: 7px 10px;", source)
+        self.assertIn("min-height: 2rem;", source)
+        self.assertIn("margin-top: -21px !important;", source)
+        self.assertNotIn("margin-top: -34px !important;", source)
 
 
 if __name__ == "__main__":
