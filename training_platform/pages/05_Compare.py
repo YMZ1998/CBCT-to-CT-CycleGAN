@@ -782,8 +782,23 @@ def _viewer_component(payload_url, initial_index):
           return `ROI ${summary.cols}x${summary.rows} | CBCT ${fmt(summary.cbctMean)}±${fmt(summary.cbctStd)} HU | CT ${fmt(summary.ctMean)}±${fmt(summary.ctStd)} HU | Δ ${fmt(summary.meanDelta)} HU`;
         }
 
+        function isMeaningfulMeasure(measure) {
+          if (!measure) return false;
+          if (measure.type === "line") return lineLengthMm(measure) > 0;
+          if (measure.type === "roi") {
+            const summary = roiSummary(measure.start, measure.end);
+            return Boolean(summary && summary.cols * summary.rows > 1);
+          }
+          return false;
+        }
+
         function finalizeMeasure(measure) {
           if (!measure) return;
+          if (!isMeaningfulMeasure(measure)) {
+            state.draft = null;
+            renderAll();
+            return;
+          }
           const label = measurementLabel(measure);
           let status = label;
           if (measure.type === "line") {

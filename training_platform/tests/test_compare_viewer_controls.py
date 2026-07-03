@@ -69,6 +69,17 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_viewer_ignores_tiny_measurements(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "function isMeaningfulMeasure",
+            "lineLengthMm(measure) > 0",
+            "summary.cols * summary.rows > 1",
+            "if (!isMeaningfulMeasure(measure))",
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()
