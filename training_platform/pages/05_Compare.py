@@ -1,6 +1,7 @@
 import json
 import hashlib
 import base64
+import shutil
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -21,6 +22,7 @@ DEFAULT_WINDOW_MIN = -1350.0
 DEFAULT_WINDOW_MAX = 150.0
 STATIC_ROOT = PROJECT_ROOT / "training_platform" / "static"
 VIEWER_PAYLOAD_ROOT = STATIC_ROOT / "viewer_payloads"
+VIEWER_PAYLOAD_KEEP = 3
 
 
 def _file_stamp(path):
@@ -56,6 +58,30 @@ def _canvas_payload(cbct_path, ct_path, cbct_stamp, ct_stamp, render_version):
         window_min=DEFAULT_WINDOW_MIN,
         window_max=DEFAULT_WINDOW_MAX,
     )
+
+
+def _cleanup_viewer_payloads(active_signature, keep=VIEWER_PAYLOAD_KEEP):
+    if not VIEWER_PAYLOAD_ROOT.exists():
+        return
+
+    for legacy_file in VIEWER_PAYLOAD_ROOT.glob("compare_*.json"):
+        legacy_file.unlink(missing_ok=True)
+
+    for tmp_dir in VIEWER_PAYLOAD_ROOT.glob(".*.tmp"):
+        if tmp_dir.is_dir():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    payload_dirs = [
+        path
+        for path in VIEWER_PAYLOAD_ROOT.iterdir()
+        if path.is_dir() and not path.name.startswith(".") and (path / "meta.json").exists()
+    ]
+    payload_dirs.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    protected = {active_signature}
+    protected.update(path.name for path in payload_dirs[: max(keep, 1)])
+    for payload_dir in payload_dirs:
+        if payload_dir.name not in protected:
+            shutil.rmtree(payload_dir, ignore_errors=True)
 
 
 def _payload_static_url(payload, cbct_stamp, ct_stamp):
@@ -98,6 +124,7 @@ def _payload_static_url(payload, cbct_stamp, ct_stamp):
         ct_tmp.replace(ct_path)
         meta_tmp.replace(meta_path)
         tmp_dir.rmdir()
+    _cleanup_viewer_payloads(signature)
     return f"/app/static/viewer_payloads/{signature}/meta.json"
 
 
