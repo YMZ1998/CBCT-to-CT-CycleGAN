@@ -1,11 +1,10 @@
-import pandas as pd
 import streamlit as st
 
 from training_platform.core import jobs
 from training_platform.core.datasets import scan_datasets
 from training_platform.core.paths import PROJECT_ROOT, WORKSPACE_ROOT, display_path, ensure_workspace
 from training_platform.core.store import load_state
-from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, page_header, render_shell, section_header
+from training_platform.core.ui import callout, configure_page, detail_grid, metric_cards, page_header, render_shell, run_row, section_header
 
 
 configure_page("Home")
@@ -41,19 +40,19 @@ detail_grid([
 ])
 
 section_header("最近任务", "查看平台管理的预处理、训练和导出任务。")
-job_rows = []
-for job in sorted(state["jobs"].values(), key=lambda item: item.get("created_at", ""), reverse=True)[:8]:
-    job_rows.append({
-        "id": job["id"],
-        "kind": job.get("kind"),
-        "status": job.get("status"),
-        "pid": job.get("pid"),
-        "created": job.get("created_at"),
-        "title": job.get("title"),
-    })
+recent_jobs = sorted(state["jobs"].values(), key=lambda item: item.get("created_at", ""), reverse=True)[:6]
+kind_labels = {
+    "train": "训练任务",
+    "preprocess": "数据处理",
+    "onnx": "模型导出",
+}
 
-if job_rows:
-    st.dataframe(pd.DataFrame(job_rows), width="stretch", hide_index=True)
+if recent_jobs:
+    for job in recent_jobs:
+        kind = kind_labels.get(job.get("kind"), "平台任务")
+        created = job.get("created_at") or "-"
+        title = job.get("title") or kind
+        run_row(title, f"任务类型 {kind} · 创建时间 {created}", status=job.get("status"))
 else:
     callout("暂无任务。可从数据管理或训练配置页面开始。")
 
