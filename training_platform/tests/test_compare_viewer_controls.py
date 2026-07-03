@@ -57,6 +57,18 @@ class CompareViewerControlsTests(unittest.TestCase):
         ):
             self.assertIn(token, source)
 
+    def test_roi_canvas_label_includes_mean_delta_hu(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        for token in (
+            "function roiSummary",
+            "meanDelta",
+            "`ROI ${summary.cols}x${summary.rows} | Δ ${fmt(summary.meanDelta)} HU`",
+            "summary.cbctMean",
+            "summary.ctMean",
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()

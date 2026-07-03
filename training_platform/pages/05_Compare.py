@@ -564,9 +564,9 @@ def _viewer_component(payload_url, initial_index):
           if (!measure) return "";
           if (measure.type === "line") return `${fmt(lineLengthMm(measure), 2)} mm`;
           if (measure.type === "roi") {
-            const cols = Math.abs(measure.end.x - measure.start.x) + 1;
-            const rows = Math.abs(measure.end.y - measure.start.y) + 1;
-            return `ROI ${cols}x${rows}`;
+            const summary = roiSummary(measure.start, measure.end);
+            if (!summary) return "ROI";
+            return `ROI ${summary.cols}x${summary.rows} | Δ ${fmt(summary.meanDelta)} HU`;
           }
           return "";
         }
@@ -747,7 +747,7 @@ def _viewer_component(payload_url, initial_index):
           renderAll();
         }
 
-        function roiStats(start, end) {
+        function roiSummary(start, end) {
           const left = clamp(Math.min(start.x, end.x), 0, width - 1);
           const right = clamp(Math.max(start.x, end.x), 0, width - 1);
           const top = clamp(Math.min(start.y, end.y), 0, height - 1);
@@ -758,14 +758,28 @@ def _viewer_component(payload_url, initial_index):
               values.push([valueAt(cbct, x, y), valueAt(ct, x, y)]);
             }
           }
-          if (!values.length) return "-";
+          if (!values.length) return null;
           const cbctValues = values.map((v) => v[0]);
           const ctValues = values.map((v) => v[1]);
           const mean = (items) => items.reduce((sum, value) => sum + value, 0) / items.length;
           const std = (items, m) => Math.sqrt(items.reduce((sum, value) => sum + (value - m) ** 2, 0) / items.length);
           const cbctMean = mean(cbctValues);
           const ctMean = mean(ctValues);
-          return `ROI ${right - left + 1}x${bottom - top + 1} | CBCT ${fmt(cbctMean)}±${fmt(std(cbctValues, cbctMean))} HU | CT ${fmt(ctMean)}±${fmt(std(ctValues, ctMean))} HU`;
+          return {
+            cols: right - left + 1,
+            rows: bottom - top + 1,
+            cbctMean,
+            ctMean,
+            cbctStd: std(cbctValues, cbctMean),
+            ctStd: std(ctValues, ctMean),
+            meanDelta: ctMean - cbctMean,
+          };
+        }
+
+        function roiStats(start, end) {
+          const summary = roiSummary(start, end);
+          if (!summary) return "-";
+          return `ROI ${summary.cols}x${summary.rows} | CBCT ${fmt(summary.cbctMean)}±${fmt(summary.cbctStd)} HU | CT ${fmt(summary.ctMean)}±${fmt(summary.ctStd)} HU | Δ ${fmt(summary.meanDelta)} HU`;
         }
 
         function finalizeMeasure(measure) {
