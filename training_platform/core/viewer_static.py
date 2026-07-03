@@ -89,6 +89,13 @@ def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_ver
             ct_bytes = base64.b64decode(payload["ct"], validate=True)
             metadata = {key: value for key, value in payload.items() if key not in {"cbct", "ct"}}
             voxels = int(payload["shape"]["width"] * payload["shape"]["height"] * payload["shape"]["slices"])
+            expected_bytes = voxels * 2
+            if len(cbct_bytes) != expected_bytes or len(ct_bytes) != expected_bytes:
+                raise ValueError(
+                    "viewer payload binary length mismatch: "
+                    f"expected {expected_bytes} bytes, "
+                    f"got cbct={len(cbct_bytes)} bytes and ct={len(ct_bytes)} bytes"
+                )
             prefix = str(url_prefix).rstrip("/")
             metadata["schemaVersion"] = PAYLOAD_SCHEMA_VERSION
             metadata["cbctUrl"] = f"{prefix}/{signature}/cbct.i16"
@@ -96,8 +103,8 @@ def write_viewer_payload(payload, cbct_stamp, ct_stamp, payload_root, render_ver
             metadata["binary"] = {
                 "dtype": "int16-le",
                 "voxels": voxels,
-                "cbctBytes": len(cbct_bytes),
-                "ctBytes": len(ct_bytes),
+                "cbctBytes": expected_bytes,
+                "ctBytes": expected_bytes,
             }
 
             (tmp_dir / "cbct.i16").write_bytes(cbct_bytes)

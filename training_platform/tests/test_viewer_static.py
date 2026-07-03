@@ -72,6 +72,18 @@ class ViewerStaticPayloadTests(unittest.TestCase):
 
             self.assertEqual(list(root.glob(".*.tmp")), [])
 
+    def test_write_payload_rejects_binary_length_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = _payload()
+            payload["ct"] = _encoded([5])
+
+            with self.assertRaises(ValueError):
+                write_viewer_payload(payload, 11, 22, root, render_version=8, url_prefix="/static-test")
+
+            self.assertEqual(list(root.glob(".*.tmp")), [])
+            self.assertEqual([path for path in root.iterdir() if path.is_dir()], [])
+
     def test_cleanup_removes_legacy_tmp_and_stale_payloads(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
