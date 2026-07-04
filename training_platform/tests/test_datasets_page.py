@@ -13,6 +13,10 @@ class DatasetsPageTests(unittest.TestCase):
         self.assertIn("dataset_summary", source)
         self.assertIn("dataset_diagnostics", source)
         self.assertIn('st.expander("数据诊断")', source)
+        self.assertIn('"格式", "value": "已转换"', source)
+        self.assertIn('"help": "标准切片"', source)
+        self.assertNotIn('"value": "NPY"', source)
+        self.assertNotIn('"help": "train/A train/B"', source)
         self.assertNotIn("st.dataframe(pd.DataFrame(rows)", source)
         self.assertNotIn('"path": display_path(dataset["path"])', source)
 

@@ -53,7 +53,7 @@ metric_cards([
     {"label": "数据集", "value": len(datasets), "help": "项目 + 平台", "accent": "#2563eb"},
     {"label": "训练配对", "value": f"{total_train_pairs:,}", "help": "可用于训练", "accent": "#0f9f95"},
     {"label": "测试配对", "value": f"{total_test_pairs:,}", "help": "可用于验证", "accent": "#7c3aed"},
-    {"label": "格式", "value": "NPY", "help": "train/A train/B", "accent": "#b54708"},
+    {"label": "格式", "value": "已转换", "help": "标准切片", "accent": "#b54708"},
 ])
 
 section_header("可用数据集")
