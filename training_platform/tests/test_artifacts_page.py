@@ -44,6 +44,14 @@ class ArtifactsPageTests(unittest.TestCase):
         self.assertNotIn('section_header("ONNX 导出"', source)
         self.assertNotIn('page_header(\\n    "模型产物",', source)
 
+    def test_preview_images_hide_internal_file_names(self):
+        source = ARTIFACTS_PAGE.read_text(encoding="utf-8")
+
+        self.assertIn("preview_captions", source)
+        self.assertIn('f"预览 {index}"', source)
+        self.assertIn("caption=preview_captions", source)
+        self.assertNotIn("caption=[path.name for path in previews]", source)
+
 
 if __name__ == "__main__":
     unittest.main()

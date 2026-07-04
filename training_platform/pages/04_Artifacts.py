@@ -88,7 +88,8 @@ preview_dir = run_dir / "preview"
 if preview_dir.exists():
     previews = sorted(preview_dir.glob("*.png"))
     if previews:
-        st.image([str(path) for path in previews], caption=[path.name for path in previews], width="stretch")
+        preview_captions = [f"预览 {index}" for index, _path in enumerate(previews, start=1)]
+        st.image([str(path) for path in previews], caption=preview_captions, width="stretch")
     else:
         callout("暂无预览图。")
 
