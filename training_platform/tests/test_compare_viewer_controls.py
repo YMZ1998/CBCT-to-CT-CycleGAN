@@ -154,6 +154,14 @@ class CompareViewerControlsTests(unittest.TestCase):
             self.assertIn(token, source)
         self.assertNotIn("const image = makeImageData(kind);", source)
 
+    def test_compare_detail_strip_hides_source_filenames(self):
+        source = COMPARE_PAGE.read_text(encoding="utf-8")
+
+        self.assertNotIn('("CBCT", DEMO_CBCT_PATH.name)', source)
+        self.assertNotIn('("CT", DEMO_CT_PATH.name)', source)
+        self.assertIn('("输入序列", "CBCT")', source)
+        self.assertIn('("输出序列", "CT")', source)
+
 
 if __name__ == "__main__":
     unittest.main()

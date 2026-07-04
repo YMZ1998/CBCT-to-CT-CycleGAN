@@ -1229,12 +1229,12 @@ volume_stats = payload["volumeStats"]
 
 _compact_detail_strip(
     [
-        ("CBCT", DEMO_CBCT_PATH.name),
-        ("CT", DEMO_CT_PATH.name),
-        ("尺寸", " x ".join(map(str, cbct_info["shape"]))),
-        ("切片", payload["shape"]["slices"]),
-        ("Spacing", f"{payload['spacing']['x']:.3f} / {payload['spacing']['y']:.3f} / {payload['spacing']['z']:.3f}"),
-        ("更新", _file_modified_text(DEMO_CT_PATH)),
+        ("患者 ID", "RT-260703-0418"),
+        ("输入序列", "CBCT"),
+        ("输出序列", "CT"),
+        ("重建协议", "CT 重建"),
+        ("矩阵", f"{cbct_info['shape'][0]} x {cbct_info['shape'][1]}"),
+        ("切层", payload["shape"]["slices"]),
         ("SSIM", f"{volume_stats['ssim']:.3f}"),
         ("MAE HU", f"{volume_stats['mae_hu']:.1f}"),
     ]
