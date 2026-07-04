@@ -94,7 +94,7 @@ with st.form("experiment_form"):
         n_cpu = col8.number_input("CPU 线程", min_value=0, max_value=16, value=int(base_config.get("n_cpu", 4)), step=1)
         max_batches = col9.number_input("最大 batch", min_value=0, max_value=100000, value=int(base_config.get("max_batches", 0)), step=1)
         amp = col10.checkbox("AMP", value=bool(base_config.get("amp", True)))
-        no_log = st.checkbox("关闭 Visdom", value=bool(base_config.get("no_log", False)))
+        no_log = st.checkbox("关闭实时面板", value=bool(base_config.get("no_log", False)))
 
     resume = mode == "恢复训练"
     run_id = slugify(run_id, "run")

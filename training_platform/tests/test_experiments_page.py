@@ -33,8 +33,10 @@ class ExperimentsPageTests(unittest.TestCase):
 
         self.assertIn('"默认批量"', source)
         self.assertIn('number_input("批量大小"', source)
+        self.assertIn('st.checkbox("关闭实时面板"', source)
         self.assertNotIn('"默认 batch"', source)
         self.assertNotIn('number_input("Batch size"', source)
+        self.assertNotIn('st.checkbox("关闭 Visdom"', source)
 
 
 if __name__ == "__main__":
