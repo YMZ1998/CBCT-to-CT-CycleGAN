@@ -1,3 +1,5 @@
+
+
 # CBCT-to-CT-CycleGAN
 CBCT generates pseudo CT using CycleGAN.
 
@@ -40,7 +42,7 @@ Alternatively you can build your own dataset by setting up the following directo
     |   |   |   └── B              # Contains domain B images (i.e. ct)
     |   |   └── test               # Testing
     |   |   |   ├── A              # Contains domain A images (i.e. cbct)
-    |   |   |   └── B              # Contains domain B images (i.e. ct)
+    |   |   └── B              # Contains domain B images (i.e. ct)
 
 
 ## Train, Test & Predict
@@ -82,7 +84,7 @@ pyinstaller --name CBCT2CT --onefile --icon=cbct2ct_logo.ico CBCT2CT.py
 ### 4. Clean the Build Cache and Temporary Files
 
 ```bash
-pyinstaller --clean CBCT2CT.spec
+pyinstaller --clean CBCT2CT.py
 ```
 
 ### 5. Run the Executable
